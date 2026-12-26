@@ -6,9 +6,18 @@ from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
 from app.models import Dish, Restaurant, User
-from app.schemas import Allergens, DishOut, MenuOut, RestaurantOut, SearchOut
+from app.schemas import (
+    Allergens,
+    DishOut,
+    MenuDishOut,
+    MenuOut,
+    MenuRestaurantOut,
+    RestaurantOut,
+    SearchOut,
+)
 from app.services.errors import AppError
 from app.services.geo import eta_minutes, is_taking_orders, require_city
+from app.services.guardrails import check_dish, log_blocks
 
 FILLER = {"a", "an", "and", "the", "some", "with", "food", "dish", "dishes", "restaurant"} | {
     "restaurants"
@@ -118,19 +127,31 @@ def search(session: Session, user: User, filters: Filters) -> SearchOut:
         and (not f.query or _matches(f.query, dish.name, restaurant.cuisine, restaurant.name))
     ]
     in_time = [row for row in found if f.max_eta is None or row[2] <= f.max_eta]
+    verdicts = [(row, check_dish(user, row[0])) for row in in_time]
+    blocked = [(row[0], verdict) for row, verdict in verdicts if not verdict.allowed]
+    log_blocks(user, "search", blocked)
+    allowed = [row for row, verdict in verdicts if verdict.allowed]
     # Best rated first, then fastest, then cheapest. The id makes the order always the same.
-    in_time.sort(key=lambda row: (-row[0].rating, row[2], row[0].price, row[0].id))
+    allowed.sort(key=lambda row: (-row[0].rating, row[2], row[0].price, row[0].id))
 
     results: dict[str, RestaurantOut] = {}
-    for dish, restaurant, _ in in_time[: f.limit]:
+    for dish, restaurant, _ in allowed[: f.limit]:
         if restaurant.id not in results:
             results[restaurant.id] = restaurant_out(user, restaurant)
         results[restaurant.id].dishes.append(dish_out(user, restaurant, dish))
     reason = None
-    if not in_time:
+    if user.diet is None and blocked:
+        reason = blocked[0][1].message
+    elif blocked and not allowed:
+        reason = f"Your diet or allergies rule out all {len(blocked)} matching dishes."
+    elif not allowed:
         reason = _why_nothing(session, city, f, min((row[2] for row in found), default=None))
     return SearchOut(
-        city=city, total_dishes=len(in_time), restaurants=list(results.values()), reason=reason
+        city=city,
+        total_dishes=len(allowed),
+        blocked_dishes=len(blocked),
+        restaurants=list(results.values()),
+        reason=reason,
     )
 
 
@@ -152,13 +173,22 @@ def _why_nothing(session: Session, city: str, f: Filters, fastest: int | None) -
 
 
 def get_menu(session: Session, user: User, restaurant_id: str) -> MenuOut:
-    """Any restaurant's menu, even one that is closed or in another city."""
+    """Every dish of any restaurant. Those this user may not order are marked, not hidden."""
     restaurant = session.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise AppError("RESTAURANT_NOT_FOUND", f"There is no restaurant {restaurant_id}")
     dishes = session.exec(
         select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id)
     ).all()
-    out = restaurant_out(user, restaurant)
-    out.dishes = [dish_out(user, restaurant, dish) for dish in dishes]
-    return MenuOut(restaurant=out)
+    verdicts = [(dish, check_dish(user, dish)) for dish in dishes]
+    log_blocks(user, "menu", [pair for pair in verdicts if not pair[1].allowed])
+    marked = [
+        MenuDishOut(
+            **dish_out(user, restaurant, dish).model_dump(),
+            allowed=verdict.allowed,
+            blocked_reason=verdict.message,
+        )
+        for dish, verdict in verdicts
+    ]
+    details = restaurant_out(user, restaurant).model_dump(exclude={"dishes"})
+    return MenuOut(restaurant=MenuRestaurantOut(**details, dishes=marked))

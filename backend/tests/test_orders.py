@@ -10,11 +10,10 @@ from sqlmodel import Session, func, select, update
 
 from app import simulator
 from app.db import engine
-from app.main import app
 from app.models import Confirmation, Dish, Order, OrderEvent, Restaurant, utcnow
 from app.services.errors import AppError
 from app.services.orders import MOVES, advance_due_orders, move_order
-from tests.helpers import Shopper, fails
+from tests.helpers import Shopper, fails, startable_app
 
 
 @pytest.fixture
@@ -46,6 +45,7 @@ def test_preview_then_place(me, session):
     line = {"dish_id": "D0001", "name": "Mysore Masala Dosa", "price": 343, "quantity": 2}
     assert order["items"] == [line]
     assert me.cart()["items"] == []
+    assert order.pop("placed") is True
     assert me.call("GET", f"/orders/{order['id']}").json() == order
     assert [o["id"] for o in me.call("GET", "/orders").json()] == [order["id"]]
 
@@ -125,6 +125,7 @@ def test_moving_city_after_adding_is_caught(me):
 
 def test_menu_changes_do_not_alter_old_orders(me, session):
     order = me.order()
+    order.pop("placed")
     dish = session.get(Dish, "D0001")
     dish.name, dish.price = "Renamed", 1
     session.commit()
@@ -253,7 +254,7 @@ def test_the_background_task_runs_and_stops_with_the_app(me, session, monkeypatc
         ran.set()
 
     monkeypatch.setattr(simulator, "advance_due_orders", once)
-    with TestClient(app):  # starts and stops the app, unlike the other tests
+    with TestClient(startable_app()):  # starts and stops the app, unlike the other tests
         assert ran.wait(10)
     assert "order-simulator" not in [thread.name for thread in threading.enumerate()]
     # Five hours late, as after a restart: it continues from where it stopped, by one step.

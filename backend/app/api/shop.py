@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import Field
 
 from app.api.deps import CurrentUser, SessionDep
@@ -12,10 +12,12 @@ from app.schemas import (
     MenuOut,
     OrderDetail,
     OrderOut,
+    PlacedOut,
     PlaceOrderIn,
     PreviewOut,
     QuantityIn,
     SearchOut,
+    SecondConfirmationOut,
 )
 from app.services import cart, orders, search
 
@@ -66,8 +68,13 @@ def preview_order(user: CurrentUser, session: SessionDep) -> PreviewOut:
 
 
 @router.post("/orders", status_code=201)
-def place_order(body: PlaceOrderIn, user: CurrentUser, session: SessionDep) -> OrderDetail:
-    return orders.place_order(session, user, body.confirmation_id)
+def place_order(
+    body: PlaceOrderIn, user: CurrentUser, session: SessionDep, response: Response
+) -> PlacedOut | SecondConfirmationOut:
+    result = orders.place_order(session, user, body.confirmation_id)
+    if not result.placed:
+        response.status_code = 200  # 201 would say that an order was created
+    return result
 
 
 @router.get("/orders")

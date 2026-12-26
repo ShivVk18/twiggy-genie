@@ -1,7 +1,7 @@
 """What the API accepts and returns. The rules themselves are in app/services."""
 
 from datetime import datetime, time
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -148,15 +148,25 @@ class RestaurantOut(BaseModel):
     dishes: list[DishOut] = []
 
 
+class MenuDishOut(DishOut):
+    allowed: bool  # by this user's diet and allergies
+    blocked_reason: str | None
+
+
+class MenuRestaurantOut(RestaurantOut):
+    dishes: list[MenuDishOut] = []
+
+
 class SearchOut(BaseModel):
     city: str
-    total_dishes: int  # before the limit
+    total_dishes: int  # before the limit, without the blocked ones
+    blocked_dishes: int  # matched, but removed for the user's diet or allergies
     restaurants: list[RestaurantOut]
     reason: str | None  # why nothing was found
 
 
 class MenuOut(BaseModel):
-    restaurant: RestaurantOut
+    restaurant: MenuRestaurantOut
 
 
 class RestaurantBrief(BaseModel):
@@ -192,6 +202,9 @@ class PreviewOut(CartOut):
     confirmation_id: str
     expires_at: datetime
     address: str
+    needs_second_confirmation: bool
+    over_budget: bool
+    over_budget_by: int  # rupees
 
 
 class PlaceOrderIn(Input):
@@ -226,3 +239,18 @@ class OrderEventOut(BaseModel):
 class OrderDetail(OrderOut):
     items: list[OrderLine]
     history: list[OrderEventOut]
+
+
+class PlacedOut(OrderDetail):
+    placed: Literal[True] = True
+
+
+class SecondConfirmationOut(BaseModel):
+    """No order was placed. The user must say yes once more, with this new id."""
+
+    placed: Literal[False] = False
+    code: Literal["NEEDS_SECOND_CONFIRMATION"] = "NEEDS_SECOND_CONFIRMATION"
+    total: int
+    message: str
+    confirmation_id: str
+    expires_at: datetime

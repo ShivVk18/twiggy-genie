@@ -1,5 +1,7 @@
 from sqlmodel import Session, select
 
+from app.main import app
+from app.mcp.server import http_app
 from app.models import User
 from app.services.auth import user_from_token
 
@@ -42,6 +44,13 @@ class Shopper:
         response = self.place(self.preview().json()["confirmation_id"])
         assert response.status_code == 201, response.text
         return response.json()
+
+
+def startable_app():
+    """The app, ready to start. An MCP session manager runs only once, so each start needs a new
+    one. A real server starts once per process, and never needs this."""
+    app.routes[-1].app = http_app()
+    return app
 
 
 def fails(response, code, status=409):

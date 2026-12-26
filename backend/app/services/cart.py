@@ -11,17 +11,15 @@ from app.models import Cart, CartItem, Dish, Restaurant, User
 from app.schemas import CartLine, CartOut, RestaurantBrief
 from app.services.errors import AppError
 from app.services.geo import eta_minutes, is_taking_orders, require_city
+from app.services.guardrails import require_allowed
 
 MAX_QUANTITY = 50
 
 Line = tuple[CartItem, Dish, Restaurant]
 
 
-def check_dish(user: User, dish: Dish, restaurant: Restaurant) -> None:
-    """Every rule about whether this user may order this dish. New rules go here.
-
-    It runs when a dish is added, when its quantity goes up, at preview and at placing.
-    """
+def check_restaurant(user: User, restaurant: Restaurant) -> None:
+    """Does it deliver to this user, and is it taking orders?"""
     if restaurant.city != require_city(user):
         raise AppError(
             "OUT_OF_AREA", f"{restaurant.name} is in {restaurant.city}, and you are in {user.city}"
@@ -30,15 +28,23 @@ def check_dish(user: User, dish: Dish, restaurant: Restaurant) -> None:
         raise AppError("RESTAURANT_CLOSED", f"{restaurant.name} is closed")
 
 
+def check_can_order(user: User, dish: Dish, restaurant: Restaurant, where: str) -> None:
+    """Every rule about whether this user may order this dish. It runs at add, preview and place."""
+    require_allowed(user, dish, where)
+    check_restaurant(user, restaurant)
+
+
 def check_quantity(quantity: int, lowest: int = 1) -> None:
     if not lowest <= quantity <= MAX_QUANTITY:
         raise AppError("INVALID_QUANTITY", f"Quantity must be {lowest} to {MAX_QUANTITY}")
 
 
 def lock_cart(session: Session, user: User) -> None:
-    """Make other changes to this cart wait until our transaction ends."""
+    """Make other changes to this cart, and to the user's profile, wait until we finish."""
     session.execute(insert(Cart).values(user_id=user.id).on_conflict_do_nothing())
     session.exec(select(Cart).where(Cart.user_id == user.id).with_for_update()).one()
+    # Read the profile again: a new allergy or address may have been saved since the request began.
+    session.refresh(user, with_for_update={"read": True})
 
 
 def read_lines(session: Session, user: User) -> list[Line]:
@@ -62,9 +68,8 @@ def lines_total(lines: list[Line]) -> int:
 
 
 def delivery_address(user: User) -> str:
-    """Without an address the user's position is the city centre, so say so."""
-    city = require_city(user)
-    return f"{user.address}, {city}" if user.address else f"{city} city centre"
+    """Only ever from the profile. Without one, the user's position is the city centre: say so."""
+    return user.address or f"{require_city(user)} city centre"
 
 
 def cart_hash(user: User, lines: list[Line]) -> str:
@@ -109,11 +114,12 @@ def add_item(session: Session, user: User, dish_id: str, quantity: int = 1) -> C
             select(Dish, Restaurant)
             .join(Restaurant, col(Dish.restaurant_id) == Restaurant.id)
             .where(Dish.id == dish_id)
+            .execution_options(populate_existing=True)
         ).first()
         if found is None:
             raise AppError("DISH_NOT_FOUND", f"There is no dish {dish_id}")
         dish, restaurant = found
-        check_dish(user, dish, restaurant)
+        check_can_order(user, dish, restaurant, "add")
 
         lines = read_lines(session, user)
         if lines and lines[0][2].id != restaurant.id:
@@ -140,8 +146,10 @@ def set_quantity(session: Session, user: User, dish_id: str, quantity: int) -> C
         if line is None:
             raise AppError("DISH_NOT_IN_CART", f"Dish {dish_id} is not in your cart")
         item, dish, restaurant = line
+        if quantity:  # removing a dish is always allowed
+            require_allowed(user, dish, "change quantity")
         if quantity > item.quantity:
-            check_dish(user, dish, restaurant)
+            check_restaurant(user, restaurant)
         if quantity:
             item.quantity = quantity
         else:

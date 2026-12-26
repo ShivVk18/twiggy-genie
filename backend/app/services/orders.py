@@ -9,11 +9,20 @@ from sqlmodel import Session, col, select, update
 from app.config import get_settings
 from app.db import transaction
 from app.models import Confirmation, Order, OrderEvent, OrderItem, Restaurant, User, utcnow
-from app.schemas import OrderDetail, OrderEventOut, OrderLine, OrderOut, PreviewOut, RestaurantBrief
+from app.schemas import (
+    OrderDetail,
+    OrderEventOut,
+    OrderLine,
+    OrderOut,
+    PlacedOut,
+    PreviewOut,
+    RestaurantBrief,
+    SecondConfirmationOut,
+)
 from app.services.cart import (
     cart_hash,
     cart_out,
-    check_dish,
+    check_can_order,
     delivery_address,
     empty_cart,
     lines_total,
@@ -57,6 +66,25 @@ def move_order(session: Session, order: Order, status: str, now: datetime) -> No
     _set_status(session, order, status, now)
 
 
+def _needs_second_yes(total: int) -> bool:
+    return total > get_settings().second_confirmation_above
+
+
+def _add_confirmation(
+    session: Session, user: User, agreed_hash: str, total: int, step: int
+) -> Confirmation:
+    confirmation = Confirmation(
+        id="cnf_" + secrets.token_urlsafe(16),
+        user_id=user.id,
+        cart_hash=agreed_hash,
+        total=total,
+        step=step,
+        expires_at=utcnow() + CONFIRMATION_LIFETIME,
+    )
+    session.add(confirmation)
+    return confirmation
+
+
 def preview_order(session: Session, user: User) -> PreviewOut:
     """Show the bill and save what the user is about to agree to. This places nothing."""
     with transaction(session):
@@ -65,29 +93,33 @@ def preview_order(session: Session, user: User) -> PreviewOut:
         if not lines:
             raise AppError("CART_EMPTY", "Your cart is empty")
         for _, dish, restaurant in lines:
-            check_dish(user, dish, restaurant)
-        confirmation = Confirmation(
-            id="cnf_" + secrets.token_urlsafe(16),
-            user_id=user.id,
-            cart_hash=cart_hash(user, lines),
-            total=lines_total(lines),
-            expires_at=utcnow() + CONFIRMATION_LIFETIME,
-        )
-        session.add(confirmation)
+            check_can_order(user, dish, restaurant, "preview")
+        total = lines_total(lines)
+        confirmation = _add_confirmation(session, user, cart_hash(user, lines), total, step=1)
+        # The budget is a warning. It never blocks.
+        over_budget_by = max(0, total - user.budget) if user.budget else 0
         return PreviewOut(
             confirmation_id=confirmation.id,
             expires_at=confirmation.expires_at,
             address=delivery_address(user),
+            needs_second_confirmation=_needs_second_yes(total),
+            over_budget=over_budget_by > 0,
+            over_budget_by=over_budget_by,
             **cart_out(user, lines).model_dump(),
         )
 
 
-def place_order(session: Session, user: User, confirmation_id: str) -> OrderDetail:
-    """One transaction: if any step fails, nothing changes, not even the confirmation."""
+def place_order(
+    session: Session, user: User, confirmation_id: str
+) -> PlacedOut | SecondConfirmationOut:
+    """One transaction: if any step fails, nothing changes, not even the confirmation.
+
+    For a large order, the first yes only earns a second confirmation id.
+    """
     now = utcnow()
     with transaction(session):
         # One UPDATE checks and uses it, so two requests can never both succeed.
-        agreed_hash = session.exec(
+        used = session.exec(
             update(Confirmation)
             .where(
                 col(Confirmation.id) == confirmation_id,
@@ -96,29 +128,40 @@ def place_order(session: Session, user: User, confirmation_id: str) -> OrderDeta
                 col(Confirmation.expires_at) > now,
             )
             .values(used_at=now)
-            .returning(col(Confirmation.cart_hash))
-        ).scalar_one_or_none()
-        if agreed_hash is None:
+            .returning(col(Confirmation.cart_hash), col(Confirmation.step))
+        ).one_or_none()
+        if used is None:
             raise AppError(
                 "INVALID_CONFIRMATION",
                 "This confirmation is wrong, expired or already used. Preview the order again",
             )
 
         lock_cart(session, user)
-        session.refresh(user)  # the address may have changed since this request began
         lines = read_lines(session, user)
-        if cart_hash(user, lines) != agreed_hash:
+        if cart_hash(user, lines) != used.cart_hash:
             raise AppError(
                 "CART_CHANGED", "Your cart, a price or your address changed. Preview it again"
             )
         for _, dish, restaurant in lines:
-            check_dish(user, dish, restaurant)
+            check_can_order(user, dish, restaurant, "place")
+
+        total = lines_total(lines)
+        if _needs_second_yes(total) and used.step != 2:
+            second = _add_confirmation(session, user, used.cart_hash, total, step=2)
+            limit = get_settings().second_confirmation_above
+            return SecondConfirmationOut(
+                total=total,
+                message=f"Not placed yet. The total is ₹{total:,}, which is above ₹{limit:,}. "
+                "Ask the user again, then use the new confirmation_id",
+                confirmation_id=second.id,
+                expires_at=second.expires_at,
+            )
 
         order = Order(
             user_id=user.id,
             restaurant_id=lines[0][2].id,
             status="PLACED",
-            total=lines_total(lines),
+            total=total,
             address=delivery_address(user),
             created_at=now,
         )
@@ -135,7 +178,7 @@ def place_order(session: Session, user: User, confirmation_id: str) -> OrderDeta
         )
         empty_cart(session, user)
         session.flush()
-        return get_order(session, user, order.id)
+        return PlacedOut(**get_order(session, user, order.id).model_dump())
 
 
 def _order_out(order: Order, restaurant: Restaurant) -> OrderOut:
@@ -184,6 +227,13 @@ def get_order(session: Session, user: User, order_id: UUID) -> OrderDetail:
         items=[OrderLine.model_validate(item) for item in items],
         history=[OrderEventOut.model_validate(event) for event in events],
     )
+
+
+def latest_order(session: Session, user: User) -> OrderDetail:
+    orders = list_orders(session, user)
+    if not orders:
+        raise AppError("NO_ORDERS", "You have not ordered anything yet")
+    return get_order(session, user, orders[0].id)
 
 
 def cancel_order(session: Session, user: User, order_id: UUID) -> OrderDetail:

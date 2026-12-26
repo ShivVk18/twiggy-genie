@@ -26,6 +26,8 @@ def require_test_database(url: str | None) -> str:
 
 TEST_URL = require_test_database(get_settings().test_database_url)
 os.environ["DATABASE_URL"] = TEST_URL
+os.environ["PUBLIC_HOST"] = "genie.example.com"
+os.environ["PUBLIC_URL"] = "https://genie.example.com"
 get_settings.cache_clear()
 
 from sqlmodel import Session  # noqa: E402

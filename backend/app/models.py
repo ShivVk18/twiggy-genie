@@ -154,11 +154,14 @@ class CartItem(SQLModel, table=True):
 
 class Confirmation(SQLModel, table=True):
     __tablename__ = "confirmations"
+    __table_args__ = (CheckConstraint("step IN (1, 2)", name="step"),)
 
     id: str = Field(primary_key=True)  # cnf_ and a random part that cannot be guessed
     user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
     cart_hash: str
     total: int
+    # 2 means the user has already said yes once to a large order.
+    step: int = Field(default=1, sa_column_kwargs={"server_default": text("1")})
     expires_at: datetime = Field(sa_type=DateTime(timezone=True))
     used_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
