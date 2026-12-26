@@ -1,0 +1,24 @@
+# The name is set because Compose would otherwise use the folder name, "backend",
+# and could clash with another project's containers.
+name: twiggy-genie
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      # Local development login only. The port is open to this computer only.
+      POSTGRES_USER: genie
+      POSTGRES_PASSWORD: genie
+      POSTGRES_DB: genie
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U genie -d genie"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

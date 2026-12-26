@@ -1,0 +1,117 @@
+/* Hallmark · direction: supplied by the brief (palette, face, sections, layout) · genre: atmospheric · signature: one mascot who travels the page */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/host-grotesk/wght.css";
+
+:root {
+  --ivory: #fbf8f5;
+  --sand: #f1eae3;
+  --espresso: #211713;
+  --ink: #241a15;
+  --soft: #6d5a4e;
+  --brown: #80614d;
+  --brown-deep: #6b4f3e;
+  --disc-light: #e3d6c9;
+  --disc-dark: #3b2c24;
+  --soft-dark: #cdbcae;
+  --line-light: #d9cabc;
+  --line-dark: #4d3b31;
+
+  --background: var(--ivory);
+  --foreground: var(--ink);
+  --muted-foreground: var(--soft);
+  --primary: var(--brown);
+  --primary-hover: var(--brown-deep);
+  --primary-foreground: var(--ivory);
+  --secondary: var(--sand);
+  --input: var(--line-light);
+  --border: var(--line-light);
+  --ring: var(--brown);
+  --disc: var(--disc-light);
+  --shadow: rgb(33 23 19 / 0.16);
+  --face: "Host Grotesk Variable", system-ui, sans-serif;
+}
+
+.on-dark {
+  --background: var(--espresso);
+  --foreground: var(--ivory);
+  --muted-foreground: var(--soft-dark);
+  --secondary: var(--disc-dark);
+  --input: var(--line-dark);
+  --border: var(--line-dark);
+  --ring: var(--disc-light);
+  --disc: var(--disc-dark);
+}
+
+.on-sand {
+  --background: var(--sand);
+  --secondary: var(--disc-light);
+}
+
+@theme inline {
+  --color-ivory: var(--ivory);
+  --color-sand: var(--sand);
+  --color-espresso: var(--espresso);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-disc: var(--disc);
+  --font-sans: var(--face);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html, body { overflow-x: clip; }
+  html { background: var(--espresso); -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--face);
+    font-weight: 450;
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { font-weight: 500; letter-spacing: -0.04em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+  h1 { font-size: clamp(2.6rem, 1.2rem + 5vw, 6.5rem); line-height: 0.98; }
+  h2 { font-size: clamp(2.2rem, 1.4rem + 2.7vw, 4.25rem); line-height: 1.02; }
+  h3 { letter-spacing: -0.02em; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  [tabindex="-1"]:focus { outline: none; }
+  ::selection { background: var(--brown); color: var(--ivory); }
+}
+
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+
+/* Sections pin when their end is reached; the engine sets top once per layout. */
+.stack-section {
+  position: sticky;
+  min-height: 100lvh;
+  background: var(--background);
+  color: var(--foreground);
+}
+.stack-section + .stack-section {
+  border-radius: 44px 44px 0 0;
+  box-shadow: 0 -14px 44px var(--shadow);
+}
+
+/* The mascot column can never exceed the height left on a laptop screen. */
+.slot-hero { width: min(100%, 72svh, 44rem); }
+.slot { width: min(100%, 25rem, max(12rem, calc(100svh - 27rem))); }
+@media (max-width: 63.99rem) {
+  .slot-hero { width: min(78vw, 36svh, 26rem); }
+  .slot { width: min(62vw, 32svh, 18rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

@@ -1,0 +1,179 @@
+"""Every database table. Change a table here, then create an Alembic migration.
+
+Money is whole rupees. Every timestamp is timestamptz.
+"""
+
+from datetime import UTC, datetime, time
+from uuid import UUID, uuid4
+
+from sqlalchemy import CheckConstraint, Column, DateTime, Index, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlmodel import Field, SQLModel
+
+# Predictable constraint names, so later migrations can refer to them.
+SQLModel.metadata.naming_convention = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def text_array() -> Column:
+    return Column(ARRAY(Text), nullable=False, server_default=text("'{}'"))
+
+
+def created_at() -> datetime:
+    return Field(
+        default_factory=utcnow,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+    )
+
+
+class User(SQLModel, table=True):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("diet IN ('veg', 'egg', 'nonveg', 'jain')", name="diet"),
+        CheckConstraint("budget > 0", name="budget"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    email: str = Field(unique=True)
+    password_hash: str | None = None
+    name: str
+    is_eval: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+    address: str | None = None
+    city: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    diet: str | None = None
+    allergens: list[str] = Field(default_factory=list, sa_column=text_array())
+    budget: int | None = None
+    created_at: datetime = created_at()
+
+
+class ApiToken(SQLModel, table=True):
+    __tablename__ = "api_tokens"
+
+    # Only the hash is stored. The real token is never written anywhere.
+    token_hash: str = Field(primary_key=True)
+    user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
+    kind: str
+    name: str | None = None
+    created_at: datetime = created_at()
+    expires_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    revoked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class Restaurant(SQLModel, table=True):
+    __tablename__ = "restaurants"
+
+    id: str = Field(primary_key=True)  # R001
+    name: str
+    city: str = Field(index=True)
+    cuisine: str = Field(index=True)
+    description: str = Field(
+        sa_column_kwargs={"comment": "UNTRUSTED TEXT. Never send it to an LLM."}
+    )
+    lat: float
+    lng: float
+    rating: float
+    # Local time in India. closes_at can be earlier than opens_at (18:00 to 02:00 passes midnight).
+    opens_at: time
+    closes_at: time
+    is_open: bool
+    price_band: int
+
+
+class Dish(SQLModel, table=True):
+    __tablename__ = "dishes"
+    __table_args__ = (
+        CheckConstraint("veg_type IN ('veg', 'egg', 'nonveg')", name="veg_type"),
+        CheckConstraint("spice_level BETWEEN 0 AND 5", name="spice_level"),
+        CheckConstraint("price > 0", name="price"),
+    )
+
+    id: str = Field(primary_key=True)  # D0001
+    restaurant_id: str = Field(foreign_key="restaurants.id", index=True)
+    # Names repeat inside one menu, so always identify a dish by its id.
+    name: str
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str] = Field(default_factory=list, sa_column=text_array())
+    price: int = Field(index=True)
+    prep_minutes: int
+    rating: float
+
+
+class Cart(SQLModel, table=True):
+    __tablename__ = "carts"
+
+    # The user is the key, so a second cart for the same user is impossible.
+    user_id: UUID = Field(primary_key=True, foreign_key="users.id", ondelete="CASCADE")
+    created_at: datetime = created_at()
+
+
+class CartItem(SQLModel, table=True):
+    __tablename__ = "cart_items"
+    __table_args__ = (CheckConstraint("quantity > 0", name="quantity"),)
+
+    user_id: UUID = Field(primary_key=True, foreign_key="carts.user_id", ondelete="CASCADE")
+    dish_id: str = Field(primary_key=True, foreign_key="dishes.id", index=True)
+    quantity: int
+
+
+class Confirmation(SQLModel, table=True):
+    __tablename__ = "confirmations"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
+    cart_hash: str
+    total: int
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True))
+    used_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class Order(SQLModel, table=True):
+    __tablename__ = "orders"
+    __table_args__ = (Index(None, "user_id", "created_at"),)
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    # No cascade: deleting a user must not silently delete order history.
+    user_id: UUID = Field(foreign_key="users.id")
+    restaurant_id: str = Field(foreign_key="restaurants.id", index=True)
+    status: str
+    total: int
+    address: str
+    created_at: datetime = created_at()
+
+
+class OrderItem(SQLModel, table=True):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity"),
+        CheckConstraint("price > 0", name="price"),
+    )
+
+    order_id: UUID = Field(primary_key=True, foreign_key="orders.id", ondelete="CASCADE")
+    dish_id: str = Field(primary_key=True, foreign_key="dishes.id", index=True)
+    # Copied when the order is placed, so later menu changes do not alter it.
+    name: str
+    price: int
+    quantity: int
+
+
+class OrderEvent(SQLModel, table=True):
+    __tablename__ = "order_events"
+    __table_args__ = (Index(None, "order_id", "created_at"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    order_id: UUID = Field(foreign_key="orders.id", ondelete="CASCADE")
+    status: str
+    created_at: datetime = created_at()
