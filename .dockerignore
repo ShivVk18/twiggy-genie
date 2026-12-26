@@ -1,0 +1,17 @@
+# Only what the Dockerfile copies, so that no secret and no local file can get into the image.
+*
+!frontend
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/.python-version
+!backend/alembic.ini
+!backend/start.sh
+!backend/alembic
+!backend/data
+!backend/app
+frontend/node_modules
+frontend/dist
+frontend/check-output
+**/.env*
+**/__pycache__
+**/.DS_Store

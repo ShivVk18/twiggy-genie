@@ -1,6 +1,9 @@
-"""Slows down password guessing, and the making of guests."""
+"""Slows down password guessing, and the making of guests and test users."""
 
+import time
+from collections import Counter
 from datetime import timedelta
+from threading import Lock
 
 from sqlalchemy import delete, func, text
 from sqlmodel import Session, col, select
@@ -20,6 +23,36 @@ class TooManyLogins(Exception):
 
 class TooManyGuests(Exception):
     """This IP has started enough guests for now."""
+
+
+class TooManyEvalTokens(Exception):
+    """This IP has made very many test users in this hour."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__()
+        self.retry_after = retry_after
+
+
+class HourlyCount:
+    """Counts per IP in memory, which is enough for one process and costs no query."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._hour = 0
+        self._counts: Counter[str] = Counter()
+
+    def add(self, ip: str, most: int) -> None:
+        hour, seconds = divmod(int(time.time()), 3600)
+        with self._lock:
+            if hour != self._hour:
+                self._hour = hour
+                self._counts.clear()
+            if self._counts[ip] >= most:
+                raise TooManyEvalTokens(retry_after=3600 - seconds)
+            self._counts[ip] += 1
+
+
+eval_tokens = HourlyCount()
 
 
 def _one_at_a_time(session: Session, ip: str) -> None:

@@ -55,6 +55,7 @@ class OpenAIModel:
     def __init__(self, client: AsyncOpenAI, name: str, reasoning_effort: str = "") -> None:
         self._client = client
         self._name = name
+        self.waited_seconds = 0.0  # for the provider's rate limit
         # Sent only when set, because some providers refuse a field they do not know.
         self._options = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
 
@@ -68,6 +69,7 @@ class OpenAIModel:
                 logger.warning("The model is rate limited. Asked to wait %s s", wait)
                 if attempt == RETRIES or wait > LONGEST_WAIT_SECONDS:
                     raise ModelBusy from None
+                self.waited_seconds += wait
                 await asyncio.sleep(wait)
             except APIError as error:
                 if error.code == "tool_use_failed":

@@ -496,6 +496,27 @@ def test_the_keyboard_is_enough(site, session):
     expect(box).to_be_focused()
 
 
+def test_a_message_sent_while_the_chat_is_still_opening_is_kept(site, session):
+    """As when the database has to wake up. Loading the saved chat must not wipe the new message."""
+
+    page = site.page
+    waiting = []
+    page.route("**/api/cart", waiting.append)
+    site.model("Hi.")
+    site.start_as_guest()
+    expect(page.get_by_text("Opening your chat")).to_be_visible()
+    page.get_by_label("Message to Genie").fill("hello")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(700)  # long enough for the answer, if it was asked for too early
+    for route in waiting:
+        route.continue_()
+    page.route("**/api/cart", lambda route: route.continue_())  # the newest rule wins
+    expect(site.replies.last).to_have_text("Hi.")
+    page.wait_for_timeout(300)
+    expect(page.get_by_role("article")).to_contain_text("You: hello")
+    expect(site.replies).to_have_count(1)
+
+
 def test_the_mascot_is_still_with_reduced_motion(open_site):
     site = open_site(reduced_motion="reduce")
     site.start_as_guest()

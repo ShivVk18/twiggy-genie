@@ -41,7 +41,7 @@ markers = ["live: uses the real AI model, so it needs a key and counts against i
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["dataset", "src"]
+extend-exclude = ["dataset"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "DTZ"]

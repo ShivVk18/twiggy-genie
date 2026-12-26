@@ -1,4 +1,4 @@
-"""Accounts and tokens. The API uses this now, and the MCP server will use it later."""
+"""Accounts and tokens, for the API, the website and the MCP server."""
 
 import hashlib
 import secrets
@@ -10,8 +10,9 @@ from argon2.exceptions import VerificationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
+from app.config import get_settings
 from app.models import ApiToken, User, utcnow
-from app.services.login_limit import clear_failures, count_guest, start_attempt
+from app.services.login_limit import clear_failures, count_guest, eval_tokens, start_attempt
 from app.services.profile import apply_profile
 
 TOKEN_LIFETIMES = {
@@ -147,8 +148,9 @@ def revoke_token(session: Session, user: User, token_id: UUID) -> bool:
     return True
 
 
-def create_eval_user(session: Session, profile: dict) -> str:
+def create_eval_user(session: Session, profile: dict, ip: str) -> str:
     """A new throwaway user for the automated tests. It has no password, so nobody can log in."""
+    eval_tokens.add(ip, get_settings().eval_tokens_per_hour)
     user = User(email=f"eval-{uuid4()}@eval.invalid", name="Eval user", is_eval=True)
     apply_profile(session, user, profile)
     session.add(user)

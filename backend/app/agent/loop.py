@@ -220,6 +220,8 @@ class Answer:
                     "message_id": self.message.id,
                     "awaiting_confirmation": awaiting,
                     **usage,
+                    # Part of duration_ms, but not the agent's own time.
+                    "rate_limit_wait_ms": round(getattr(self.model, "waited_seconds", 0) * 1000),
                 },
             )
 

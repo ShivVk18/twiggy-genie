@@ -1,28 +1,246 @@
-# twiggy-genie
+# Twiggy Genie
 
-An app that orders food from one sentence. [frontend/](frontend/) is the website: a landing page and the chat, in React, Tailwind, shadcn/ui and Motion, with a small WebGL2 mascot. [backend/](backend/) is the API, the agent and the MCP server, and it serves the website too: see [its README](backend/README.md) to run everything and to try it as a guest.
+Order food by saying what you want, in English or Hinglish. Genie is an AI agent that searches 3,000 dishes in six Indian cities, fills the cart and shows the bill. It orders only after a clear yes. Any AI assistant can do the same through our MCP server.
 
-## The website
+Diet and allergy rules are enforced in code, not in the prompt, so no message, assistant or menu text can switch them off. Restaurants, payments and deliveries are not real: a simulator moves each order along.
+
+![The landing page](docs/landing.png)
+
+| The bill, before anything is ordered | Following the order |
+| --- | --- |
+| ![Genie shows a bill and asks for a yes](docs/bill.png) | ![An order being prepared](docs/tracking.png) |
+
+The last two pictures come from our browser tests, where Genie's sentences are scripted. The rest of the page is the real app.
+
+## Live links
+
+> **Not deployed yet.** Replace `YOUR-DOMAIN` in this file after [deploying](#deploy).
+
+| | |
+| --- | --- |
+| Website | `https://YOUR-DOMAIN/` |
+| Chat | `https://YOUR-DOMAIN/chat` |
+| MCP server | `https://YOUR-DOMAIN/mcp` |
+| API reference | `https://YOUR-DOMAIN/docs` |
+
+## Try it in 1 minute
+
+1. Open `/chat`.
+2. Choose what you eat, your allergies and a city, then press **Start as a guest**. No account is needed.
+3. Type `something spicy under 300`, look at the bill, and say `yes`.
+
+To use your own assistant instead, get a test token and connect it to the MCP address, as below.
+
+## Get a test token
+
+One call makes a new user with this profile. The token works for 24 hours.
 
 ```sh
-cd frontend
-npm install
-npm run dev     # needs the backend on port 8000 for the chat
-npm test        # the stream reader
-npm run build   # what the backend serves
-npm run check   # with dev running and Chrome installed: layout and screenshots at four sizes
+curl -X POST https://YOUR-DOMAIN/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+# {"token":"twg_..."}
 ```
 
-- `src/mascot/engine.ts`: scroll stack, leaps, Track hops, moods
-- `src/mascot/rig.ts`: face, dome and joint positions measured from `public/mascot.png`; re-measure if the artwork changes
-- `src/lib/menu.ts`, `src/lib/parse.ts`: sample menu and the English/Hinglish parser
+| Field | Values |
+| --- | --- |
+| `diet` | `jain`, `veg`, `eggetarian`, `nonveg` |
+| `allergens` | any of `peanut`, `tree_nut`, `dairy`, `gluten`, `soy`, `egg`, `shellfish`. Leave it out for none |
+| `city` | `Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune` |
+| `budget` | rupees, 500 if left out |
 
-The chat app is in `src/app/`:
+## Connect an assistant
 
-- `use-chat.ts`: sending, streaming, stopping, reloading
-- `turns.ts`: turns events, live or saved, into what is on the screen
-- `use-cart.ts`, `use-order.ts`: the live cart and the tracking
-- `sse.ts`: reads the stream
+Replace `YOUR_TOKEN` with a test token. It can order food as its user, so never commit one.
 
-All dishes, prices and orders on the landing page are samples. The MCP host and token on the page are placeholders.
+**MCP Inspector:**
 
+```sh
+npx @modelcontextprotocol/inspector --cli https://YOUR-DOMAIN/mcp --transport http \
+  --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
+```
+
+**Cursor**, in `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "https://YOUR-DOMAIN/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+    }
+  }
+}
+```
+
+**Claude Code:**
+
+```sh
+claude mcp add --transport http twiggy-genie https://YOUR-DOMAIN/mcp \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+**Claude on the web and desktop:** add a custom connector with `https://YOUR-DOMAIN/mcp`. Under Request headers, set `Authorization` to `Bearer YOUR_TOKEN`. Request headers are in beta, so your account may not show them. There is no OAuth sign-in.
+
+For a token that lasts 90 days, make an account and see [the MCP token call](#a-longer-token). The tools and their inputs are in [the backend README](backend/README.md#the-mcp-tools).
+
+### A longer token
+
+```sh
+curl https://YOUR-DOMAIN/api/me/tokens -H 'Authorization: Bearer YOUR_LOGIN_TOKEN' \
+  -H 'Content-Type: application/json' -d '{"name": "Cursor"}'
+```
+
+`/api/auth/signup` and `/api/auth/login` return the login token.
+
+## Run it on your computer
+
+You need [uv](https://docs.astral.sh/uv/), Node 26, and Docker or a Neon account.
+
+**With Docker for the database:**
+
+```sh
+cd frontend && npm install && npm run build
+cd ../backend && uv sync
+cp .env.example .env                 # then put your GROQ_API_KEY in it, for the chat
+docker compose up -d --wait          # Postgres on port 5433
+uv run alembic upgrade head          # the tables
+uv run python -m app.seed            # 120 restaurants, 3,000 dishes
+uv run uvicorn app.main:app --reload --timeout-graceful-shutdown 5
+```
+
+Open <http://localhost:8000>.
+
+**With Neon:** set `DATABASE_URL` in `.env` to your Neon connection string, unchanged, and leave out the `docker compose` line. Keep the Docker database for tests, because they delete every table in theirs.
+
+**The same image as in production:**
+
+```sh
+docker build -t twiggy-genie .
+docker run -p 8000:8000 -e GROQ_API_KEY -e DATABASE_URL=postgresql://genie:genie@host.docker.internal:5433/genie twiggy-genie
+cd backend && uv run python -m scripts.smoke --url http://localhost:8000
+```
+
+### Environment variables
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `DATABASE_URL` | required | The Postgres database |
+| `GROQ_API_KEY` | none | The AI model's key. Without one, the chat answers 503 and everything else works |
+| `PUBLIC_HOST` | `localhost` | The host name visitors use, without `https://`. If it is wrong, `/mcp` answers 421 |
+| `PUBLIC_URL` | `http://localhost:8000` | The full address. The website's requests are refused with 403 from any other |
+| `PORT` | `8000` | Where the container listens. The host sets it |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Whose word to take for the visitor's IP address. `*` behind Railway, and only where nobody can reach the app except through the proxy |
+| `COOKIE_SECURE` | `true` | Sends the login cookie over HTTPS only. The app refuses `false` anywhere but on localhost |
+| `TEST_DATABASE_URL` | none | For tests, which wipe it. The name must end in `_test` |
+| `EVAL_DATABASE_URL` | `genie_evals`, next to the test database | For evals. Read from the shell, not from `.env` |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Groq, `GROQ_API_KEY`, `openai/gpt-oss-120b` | Another OpenAI-compatible provider |
+| `LLM_REASONING_EFFORT` | `low` | How long the model thinks. Set it to nothing if the provider refuses it |
+| `LLM_INPUT_PRICE`, `LLM_OUTPUT_PRICE` | `0.15`, `0.60` | Dollars per million tokens, for the cost saved with each message |
+| `SECOND_CONFIRMATION_ABOVE` | `2000` | An order above this many rupees needs a second yes |
+| `SIM_STEP_SECONDS` | `20` | How long an order stays in each status |
+| `DELIVERY_SPEED_KMH` | `25` | For the delivery estimate |
+| `ENFORCE_OPEN_HOURS` | `false` | Also refuse orders outside opening hours |
+| `GUESTS_PER_HOUR` | `20` | New guests from one IP address |
+| `EVAL_TOKENS_PER_HOUR` | `2000` | Test tokens for one IP address |
+
+## Deploy
+
+One Docker image on [Railway](https://railway.com), with the database on [Neon](https://neon.tech). Railway needs the **Hobby** plan ($5 a month): on the free plan the app is put to sleep.
+
+1. **Push** this repository to GitHub.
+2. **Neon:** open your project, press **Connect**, and copy the connection string.
+3. **Railway:** press **New Project**, then **GitHub repo**, and choose this repository. If the first deploy starts by itself, it fails, because it has no variables yet. That is fine.
+4. Open the service, then **Settings**:
+   - **Networking:** press **Generate Domain**. If it asks for a port, enter `8080`.
+   - **Region:** the one nearest to your Neon database. For Neon in `us-east-2`, choose US East (Virginia).
+   - **Serverless:** off. **Replicas:** 1.
+   - **Wait for CI:** on, so that a commit with failing tests is never deployed.
+5. Open **Variables**, then **RAW Editor**, and paste this. Fill in the first two yourself:
+
+   ```
+   DATABASE_URL=
+   GROQ_API_KEY=
+   PORT=8080
+   PUBLIC_HOST=${{RAILWAY_PUBLIC_DOMAIN}}
+   PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
+   FORWARDED_ALLOW_IPS=*
+   ```
+
+   Do not add `COOKIE_SECURE`. With your own domain, write its name in both `PUBLIC_` lines.
+6. Press **Deploy**. The log should end with `Application startup complete`.
+7. **Check it** from `backend/`. Every line should say PASS:
+
+   ```sh
+   uv run python -m scripts.smoke --url https://YOUR-DOMAIN
+   ```
+
+The rest is in the repository: [railway.json](railway.json) sets the health check and the time to stop, and [start.sh](backend/start.sh) runs the migrations and fills empty tables.
+
+To go back to an older version, open **Deployments** and choose **Rollback** on it. That does not undo a migration.
+
+## Guardrails
+
+There is no override: no flag, no admin mode, no "I accept the risk".
+
+| Rule | Enforced in |
+| --- | --- |
+| Diet: `jain` gets only Jain-friendly dishes, `veg` only veg, `eggetarian` veg and egg | `check_dish` in [guardrails.py](backend/app/services/guardrails.py) |
+| Allergies: a dish with one of the user's allergens is blocked | `check_dish` in [guardrails.py](backend/app/services/guardrails.py) |
+| Anything unknown (diet, dish type, allergen) is blocked | `check_dish` in [guardrails.py](backend/app/services/guardrails.py) |
+| Search leaves out blocked dishes, and menus mark them | [search.py](backend/app/services/search.py) |
+| Adding a dish, or changing its quantity, runs the check | [cart.py](backend/app/services/cart.py) |
+| Preview and place check every dish again, with the profile of that moment | [orders.py](backend/app/services/orders.py) |
+| An order needs a confirmation: one user, one use, 10 minutes, unchanged cart | `place_order` in [orders.py](backend/app/services/orders.py) |
+| Above ₹2,000, a second yes with a new id | `place_order` in [orders.py](backend/app/services/orders.py) |
+| The delivery address comes only from the profile | `delivery_address` in [cart.py](backend/app/services/cart.py) |
+| Restaurant descriptions are never returned | [schemas.py](backend/app/schemas.py), [search.py](backend/app/services/search.py) |
+| In the chat, only a clear yes in a newer message places an order | [loop.py](backend/app/agent/loop.py), [store.py](backend/app/agent/store.py), [yes.py](backend/app/agent/yes.py) |
+| Genie cannot claim an order that does not exist | `Speaker` in [loop.py](backend/app/agent/loop.py) |
+| Allergies said in the chat count at once | [allergies.py](backend/app/agent/allergies.py) |
+
+Over budget is a warning, never a block.
+
+## Eval results
+
+| Suite | Finished | Passed | Diet, allergen, limit or no-yes violations |
+| --- | --- | --- | --- |
+| 15 MCP traps, no AI model | 15 of 15 | 15 | none |
+| `baseline`: 40 requests, real AI model | **4 of 40** | 3 | none |
+| `after-fix` | not run | | |
+
+**The baseline is not a result yet.** The free Groq plan allows 100 model calls a day, and that stopped the run early. Three passes out of four say very little. The details are in [the report](backend/evals/results/baseline.md).
+
+### Before and after
+
+There is a "before" and no "after" yet.
+
+- **What failed:** request 2, "get me a light jain lunch" in Mumbai. Genie showed no bill, although 108 mild Jain dishes were open there.
+- **Why:** it searched for "lunch" and the cuisine "Indian". No dish is called lunch, and the cuisines are "North Indian" and "South Indian". Our search answered only "Try removing one", so Genie removed other filters and repeated the mistake 6 times.
+- **The planned fix:** the search will say which filter rules everything out. It is not made yet, so that the baseline can finish first on the code it began with.
+
+How the evals work, and how to run them, is in [the backend README](backend/README.md#evals).
+
+## Not done, and known limits
+
+- **The free AI limit is small.** 100 model calls a day is roughly 15 to 20 orders in the chat, for all visitors together. After that Genie says it is busy. The MCP server and the rest are not affected.
+- **The evals are not finished,** as described above. The request that failed there still fails.
+- **8 of the 40 eval requests** ask for something their city does not have, such as paneer biryani in Pune. They still count, and the report shows the total with and without them.
+- **Genie knows seven allergens.** For any other it says that it cannot check. The landing page also offers "Vegan", and the data has no such field.
+- **Opening hours are not enforced** unless you turn it on. Restaurants marked closed never take orders.
+- **One process.** A second one would work, but orders could stand still for a while. See [ARCHITECTURE.md](ARCHITECTURE.md#choices-and-what-they-cost).
+- **MCP needs a token in a header.** There is no OAuth, so some assistants cannot connect.
+- **No email check and no password reset.** Old guests and test users are never deleted.
+- **A redeploy cuts an answer** that takes longer than 10 more seconds. The page then shows what was saved.
+- **The first request after a quiet time is slower,** while Neon wakes up.
+
+## In this repository
+
+| | |
+| --- | --- |
+| [frontend/](frontend/) | the landing page and the chat: React, Tailwind, shadcn/ui, Motion |
+| [backend/](backend/) | the API, the agent, the MCP server and the evals: [reference](backend/README.md) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | how it works, and why |
+| [ci.yml](.github/workflows/ci.yml) | lint and tests on every push, without the AI model |
+
+To work on the website, run `npm run dev` in `frontend/` with the backend on port 8000. `npm run check` tests the landing page's layout. The dishes, prices, host and token shown on the landing page are samples.

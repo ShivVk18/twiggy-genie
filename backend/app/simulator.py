@@ -8,16 +8,18 @@ from sqlmodel import Session
 
 from app.db import engine
 from app.models import utcnow
-from app.services.orders import advance_due_orders
+from app.services.orders import advance_due_orders, next_step_due, simulator_alarm
 
 logger = logging.getLogger(__name__)
-CHECK_EVERY_SECONDS = 1
+RETRY_SECONDS = 5  # after a database error
+SHORTEST_WAIT = 0.2  # when an order is due but a cancel is holding it
 
 
 class Simulator:
     """A thread, because our database code is sync and would block FastAPI's event loop.
 
-    It keeps nothing in memory: what to do next is in orders.next_step_at.
+    It keeps nothing in memory: what to do next is in orders.next_step_at. With no order on its way
+    it sleeps and runs no queries at all, so that a serverless database can sleep too.
     """
 
     def __init__(self) -> None:
@@ -30,23 +32,31 @@ class Simulator:
     def stop(self) -> None:
         """Let the current step finish, then end."""
         self._stopping.set()
+        simulator_alarm.set()
         self._thread.join()
 
     def _run(self) -> None:
         last_problem = None
-        while not self._stopping.is_set():
+        while True:
+            # Cleared before anything is read, so an alarm from here on is never lost.
+            simulator_alarm.clear()
+            if self._stopping.is_set():
+                return
             try:
                 with Session(engine) as session:
                     advance_due_orders(session, utcnow())
+                    due = next_step_due(session)
+                wait = max((due - utcnow()).total_seconds(), SHORTEST_WAIT) if due else None
                 if last_problem:
                     logger.warning("Order simulator is working again")
                 last_problem = None
             except Exception as error:
                 # The database may be away for a moment. Orders stay due, so try again.
+                wait = RETRY_SECONDS
                 problem = type(error).__name__
                 if isinstance(error, ProgrammingError):
                     problem += ". The database may be out of date. Run: uv run alembic upgrade head"
-                if problem != last_problem:  # say it once, not every second
+                if problem != last_problem:  # say it once, not at every try
                     logger.error("Order simulator step failed: %s", problem)
                 last_problem = problem
-            self._stopping.wait(CHECK_EVERY_SECONDS)
+            simulator_alarm.wait(wait)  # None: until an order is placed

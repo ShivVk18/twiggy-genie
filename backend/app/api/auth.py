@@ -6,7 +6,7 @@ from app.api.me import me_out
 from app.models import User
 from app.schemas import EvalTokenIn, LoginIn, SignupIn, SignupOut, TokenOut
 from app.services import auth
-from app.services.login_limit import WINDOW, TooManyLogins
+from app.services.login_limit import WINDOW, TooManyEvalTokens, TooManyLogins
 
 router = APIRouter(prefix="/api")
 
@@ -48,5 +48,13 @@ def logout(_: CurrentUser, raw: RawToken, session: SessionDep) -> None:
 
 
 @router.post("/eval/token")
-def eval_token(body: EvalTokenIn, session: SessionDep) -> TokenOut:
-    return TokenOut(token=auth.create_eval_user(session, body.model_dump()))
+def eval_token(body: EvalTokenIn, request: Request, session: SessionDep) -> TokenOut:
+    """Public, because automated tests start here. It can only make a new user of its own."""
+    try:
+        return TokenOut(token=auth.create_eval_user(session, body.model_dump(), client_ip(request)))
+    except TooManyEvalTokens as error:
+        raise HTTPException(
+            429,
+            "Too many test tokens from your network. Try again later",
+            headers={"Retry-After": str(error.retry_after)},
+        ) from None

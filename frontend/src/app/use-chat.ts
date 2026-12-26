@@ -32,6 +32,7 @@ export function useChat() {
   const working = useRef(false)
   const abort = useRef<AbortController | null>(null)
   const stopped = useRef(false)
+  const opening = useRef<Promise<unknown>>(null) // the latest load
   const flashTimer = useRef(0)
 
   const update = useCallback((change: (turns: Turn[]) => Turn[]) => {
@@ -64,7 +65,7 @@ export function useChat() {
     }
   }, [])
 
-  const load = useCallback(async () => {
+  const readAll = useCallback(async () => {
     setNotice(null)
     try {
       const [saved] = await Promise.all([
@@ -84,6 +85,11 @@ export function useChat() {
       setLoading(false)
     }
   }, [readSaved, refreshCart, update])
+  const load = useCallback(() => {
+    const done = readAll()
+    opening.current = done
+    return done
+  }, [readAll])
 
   /** Follow one answer to its end. Returns whether it got there. */
   const follow = useCallback(async (response: Response, control: AbortController) => {
@@ -134,8 +140,9 @@ export function useChat() {
     setFlash(null)
     setAnnouncement('')
     const control = (abort.current = new AbortController())
-    const before = now.current
     if (typed) setDraftState('') // still in storage until the server has the message
+    await opening.current // it replaces every turn, so it would wipe this one
+    const before = now.current
     update((t) => [...(confirm ? moveBills(t, ['open'], 'answered') : t), newTurn(crypto.randomUUID(), text, confirm)])
 
     let accepted = false

@@ -1,4 +1,4 @@
-"""Diet and allergy rules. They hold for every caller: the API now, MCP and the AI agent later.
+"""Diet and allergy rules. They hold for every caller: the API, MCP and the AI agent.
 
 There is no way to switch them off: no flag, no admin mode, no "I accept the risk".
 """

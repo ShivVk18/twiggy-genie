@@ -1,8 +1,10 @@
 """Load data/restaurants.json and data/dishes.json. Run: uv run python -m app.seed
 
-Safe to run again: rows are matched by id and updated, never duplicated.
+Safe to run again: rows are matched by id and updated, never duplicated. With --if-empty it does
+nothing when there are restaurants already, which is what a starting server uses.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -144,8 +146,15 @@ def seed(session: Session, data_dir: Path = DATA_DIR) -> tuple[int, int]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m app.seed")
+    parser.add_argument("--if-empty", action="store_true", help="do nothing if there is data")
+    options = parser.parse_args()
     try:
         with Session(engine) as session:
+            # Both tables are filled in one transaction, so one of them says enough.
+            if options.if_empty and session.exec(select(Restaurant.id).limit(1)).first():
+                print("The tables have data already, so nothing was loaded")
+                return
             restaurants, dishes = seed(session)
     except SeedError as error:
         sys.exit(f"Seed failed: {error}")

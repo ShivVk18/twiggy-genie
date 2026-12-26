@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlmodel import col, select, update
 
+from app.config import get_settings
 from app.main import app
 from app.models import ApiToken, LoginFailure, User, utcnow
 from app.services import auth
-from app.services.login_limit import MAX_PER_EMAIL, MAX_PER_IP
+from app.services.login_limit import MAX_PER_EMAIL, MAX_PER_IP, HourlyCount
 
 PASSWORD = "correct horse battery"
 
@@ -260,3 +261,16 @@ def test_two_eval_calls_make_two_users(client, session):
     assert profile(two) == {"diet": "eggetarian", "allergens": [], "city": "Delhi", "budget": 500}
     evals = session.exec(select(User).where(col(User.is_eval))).all()
     assert len(evals) == 2 and all(u.password_hash is None and u.lat for u in evals)
+
+
+def test_test_tokens_have_a_high_limit_for_each_ip(client, monkeypatch):
+    body = {"diet": "veg", "city": "Pune"}
+    monkeypatch.setattr("app.services.auth.eval_tokens", HourlyCount())
+    assert get_settings().eval_tokens_per_hour >= 1000  # far more than any test run needs
+    monkeypatch.setattr(get_settings(), "eval_tokens_per_hour", 3)
+    answers = [client.post("/api/eval/token", json=body) for _ in range(4)]
+    assert [answer.status_code for answer in answers] == [200, 200, 200, 429]
+    assert 0 < int(answers[-1].headers["Retry-After"]) <= 3600
+    # Someone else is not affected.
+    other = TestClient(app, client=("203.0.113.9", 1))
+    assert other.post("/api/eval/token", json=body).status_code == 200

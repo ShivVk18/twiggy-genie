@@ -1,14 +1,17 @@
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.exc import ProgrammingError
 from sqlmodel import Session, func, select, update
 
 from app import simulator
+from app.config import get_settings
 from app.db import engine
 from app.models import Confirmation, Dish, Order, OrderEvent, Restaurant, utcnow
 from app.services.errors import AppError
@@ -261,6 +264,69 @@ def test_the_background_task_runs_and_stops_with_the_app(me, session, monkeypatc
     assert statuses(me.call("GET", f"/orders/{order_id}").json()) == ["PLACED", "ACCEPTED"]
 
 
+@pytest.fixture
+def simulator_queries():
+    """Every query the simulator's thread runs, and nobody else's."""
+    seen = []
+
+    def note(_conn, _cursor, statement, *_):
+        if threading.current_thread().name == "order-simulator":
+            seen.append(statement)
+
+    event.listen(engine, "before_cursor_execute", note)
+    yield seen
+    event.remove(engine, "before_cursor_execute", note)
+
+
+def eventually(check, seconds=10):
+    deadline = time.monotonic() + seconds
+    while not check():
+        assert time.monotonic() < deadline, "it did not happen in time"
+        time.sleep(0.02)
+
+
+def test_with_no_active_order_the_simulator_runs_no_queries(me, simulator_queries, monkeypatch):
+    monkeypatch.setattr(get_settings(), "sim_step_seconds", 0.3)
+    with TestClient(startable_app()):
+        eventually(lambda: simulator_queries)  # the one look at startup
+        time.sleep(0.3)
+        at_startup = len(simulator_queries)
+        time.sleep(1.5)
+        assert len(simulator_queries) == at_startup
+
+        order_id = me.order()["id"]  # wakes it
+        eventually(lambda: me.call("GET", f"/orders/{order_id}").json()["status"] == "DELIVERED")
+        time.sleep(0.3)
+        when_delivered = len(simulator_queries)
+        assert when_delivered > at_startup
+        time.sleep(1.5)
+        assert len(simulator_queries) == when_delivered
+
+
+def test_the_simulator_sleeps_until_the_next_step(me, simulator_queries):
+    """20 seconds between steps, so in the first 2 it must not look again."""
+    with TestClient(startable_app()):
+        eventually(lambda: simulator_queries)
+        me.order()
+        time.sleep(0.5)
+        after_order = len(simulator_queries)
+        time.sleep(1.5)
+        assert len(simulator_queries) == after_order
+
+
+def test_reading_an_order_the_simulator_missed_wakes_it(me, session):
+    """As in a redeploy: the old version saved it after the new one had looked."""
+    with TestClient(startable_app()):
+        time.sleep(0.3)
+        order_id = me.order()["id"]
+        time.sleep(0.3)
+        simulator.simulator_alarm.clear()
+        session.exec(update(Order).values(next_step_at=utcnow() - timedelta(minutes=1)))
+        session.commit()
+        path = f"/orders/{order_id}"
+        eventually(lambda: me.call("GET", path).json()["status"] == "ACCEPTED", 5)
+
+
 def test_a_failing_step_does_not_end_the_simulator(monkeypatch, caplog):
     calls = []
     sim = simulator.Simulator()
@@ -273,7 +339,8 @@ def test_a_failing_step_does_not_end_the_simulator(monkeypatch, caplog):
             raise ProgrammingError("secret detail", None, Exception("secret detail"))
 
     monkeypatch.setattr(simulator, "advance_due_orders", broken)
-    monkeypatch.setattr(simulator, "CHECK_EVERY_SECONDS", 0)
+    monkeypatch.setattr(simulator, "next_step_due", lambda _: utcnow())
+    monkeypatch.setattr(simulator, "RETRY_SECONDS", 0)
     sim.start()
     sim._thread.join(10)
     assert len(calls) == 4 and "secret detail" not in caplog.text

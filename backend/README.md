@@ -1,41 +1,8 @@
 # Twiggy Genie backend
 
-The food ordering API. It has accounts, search, menus, carts, orders, an order simulator, an MCP server so that AI assistants can use all of it, and Genie, our own AI agent. It also serves the website from [frontend/](../frontend/).
+Reference for developers. To set it up, deploy it, connect an assistant or see the eval results, start with [the main README](../README.md). How it works inside is in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
-You need [uv](https://docs.astral.sh/uv/) and either Docker or a Neon account. Run every command from this `backend/` folder.
-
-## Setup with Docker
-
-```sh
-uv sync
-cp .env.example .env              # skip if you already have .env
-docker compose up -d --wait       # Postgres 18 on port 5433
-uv run alembic upgrade head       # create the tables
-uv run python -m app.seed         # load 120 restaurants and 3,000 dishes
-uv run uvicorn app.main:app --reload
-```
-
-Open <http://localhost:8000/health>. You should see `{"status":"ok"}`.
-
-The port is 5433 so it does not clash with a Postgres already running on 5432. `docker compose down` stops the database and keeps its data. Adding `-v` deletes the data.
-
-## Setup with Neon
-
-1. Create a project on [Neon](https://neon.tech) and copy its connection string. The pooled and direct strings should both work.
-2. Put it in `.env`, unchanged:
-
-   ```
-   DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
-   ```
-
-3. Run the same commands, without Docker:
-
-   ```sh
-   uv sync
-   uv run alembic upgrade head
-   uv run python -m app.seed
-   uv run uvicorn app.main:app --reload
-   ```
+Run every command from this `backend/` folder.
 
 ## Open the website
 
@@ -52,8 +19,6 @@ uv run uvicorn app.main:app --reload
 | <http://localhost:8000/chat> | the chat, with login and guest start |
 | <http://localhost:8000/orders>, <http://localhost:8000/profile> | past orders, and the profile |
 
-**Try it as a guest:** open `/chat`, choose what you eat, your allergies and a city, and press "Start as a guest". No account is needed. A guest lasts 7 days, and one IP address can start 20 in an hour (`GUESTS_PER_HOUR`).
-
 To work on the pages, run `npm run dev` in `frontend/` and open <http://localhost:5173/chat>. It sends `/api` to port 8000.
 
 ### How the browser stays logged in
@@ -65,29 +30,9 @@ To work on the pages, run `npm run dev` in `frontend/` and open <http://localhos
 - The `Authorization` header works everywhere, as before, and wins over the cookie.
 - `/mcp` accepts only the header.
 
-## Get a test token
-
-One call creates a new user with this profile and returns a token that works for 24 hours. No login is needed.
-
-```sh
-curl -X POST http://localhost:8000/api/eval/token \
-  -H 'Content-Type: application/json' \
-  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
-# {"token":"twg_..."}
-
-curl http://localhost:8000/api/me -H 'Authorization: Bearer twg_...'
-```
-
-- `diet`: `jain`, `veg`, `eggetarian` or `nonveg`
-- `allergens`: `peanut`, `tree_nut`, `dairy`, `gluten`, `soy`, `egg`, `shellfish`. Leave it out for none.
-- `city`: `Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai` or `Pune`
-- `budget`: in rupees, 500 if left out
-
-All endpoints are listed at <http://localhost:8000/docs>.
-
 ## Order something
 
-With a test token in `T`:
+With a [test token](../README.md#get-a-test-token) in `T`:
 
 ```sh
 A="Authorization: Bearer $T"; J='Content-Type: application/json'; B=http://localhost:8000/api
@@ -105,54 +50,7 @@ curl $B/orders/ORDER_ID -H "$A"                                      # status an
 - Placing an order above ₹2,000 answers `placed: false` with a new `confirmation_id`. Place it again with that one.
 - Errors look like `{"code": "RESTAURANT_CLOSED", "message": "..."}`. Every code is in `app/services/errors.py`.
 
-## Connect an AI assistant (MCP)
-
-The MCP server is part of the same app, at `http://localhost:8000/mcp`. It needs a token in the `Authorization` header. Any of these works:
-
-- a test token, from [Get a test token](#get-a-test-token): 24 hours
-- an MCP token for a real account: 90 days, and you can revoke it. Create one with your login token:
-
-  ```sh
-  curl http://localhost:8000/api/me/tokens -H 'Authorization: Bearer YOUR_LOGIN_TOKEN' \
-    -H 'Content-Type: application/json' -d '{"name": "Cursor"}'
-  ```
-
-Replace `YOUR_TOKEN` below. A token can order food as its user, so never commit one.
-
-**MCP Inspector**, in the terminal:
-
-```sh
-npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport http \
-  --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
-
-npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport http \
-  --header "Authorization: Bearer YOUR_TOKEN" \
-  --method tools/call --tool-name search_restaurants --tool-arg query=dosa limit=2
-```
-
-**Cursor**, in `~/.cursor/mcp.json`. Use that file, not one inside this repository, so the token is not committed:
-
-```json
-{
-  "mcpServers": {
-    "twiggy-genie": {
-      "url": "http://localhost:8000/mcp",
-      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
-    }
-  }
-}
-```
-
-**Claude Code**:
-
-```sh
-claude mcp add --transport http twiggy-genie http://localhost:8000/mcp \
-  --header "Authorization: Bearer YOUR_TOKEN"
-```
-
-**Claude on the web and desktop**: this needs the deployed server, because Claude cannot reach your `localhost`. Add a custom connector with `https://YOUR_HOST/mcp`, and under Request headers set `Authorization` to `Bearer YOUR_TOKEN`. Request headers are in beta, so your account may not show them. This server has no OAuth sign-in.
-
-### The tools
+## The MCP tools
 
 | Tool | Input |
 | --- | --- |
@@ -172,10 +70,6 @@ claude mcp add --transport http twiggy-genie http://localhost:8000/mcp \
 - `place_order` can answer `placed: false`. No order exists then: ask the user again and use `next_confirmation_id`.
 - A failed call reads `Error executing tool add_to_cart: DIFFERENT_RESTAURANT: ...`. The SDK adds the first part. The code and what to do next follow it.
 - An input the tool does not have is an error, not ignored.
-
-### When you deploy
-
-Set `PUBLIC_HOST` (such as `api.example.com`, without `https://`) and `PUBLIC_URL` (such as `https://api.example.com`). Without `PUBLIC_HOST`, `/mcp` answers 421 to everyone.
 
 ## Chat with Genie
 
@@ -228,55 +122,23 @@ What each message took is saved on the user's row in `messages`: `input_tokens`,
 
 Any OpenAI-compatible provider works. Set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_INPUT_PRICE` and `LLM_OUTPUT_PRICE` in `.env`. If it refuses `reasoning_effort`, set `LLM_REASONING_EFFORT=` to nothing.
 
-### Stopping the app
-
-An open order stream keeps the app from stopping until the order is delivered. In production, and with `--reload`, add a limit:
-
-```sh
-uv run uvicorn app.main:app --timeout-graceful-shutdown 5
-```
-
 ### Rate limits
 
 One order takes about 7 model calls of 2,000 to 2,500 tokens. A free Groq key may allow only 8,000 tokens a minute and 100 requests a day. When Genie reaches the limit for a minute, it waits as long as Groq asks, up to 60 seconds, so a reply can be slow. Check your limits at <https://console.groq.com/settings/limits>.
-
-## Guardrails
-
-These rules are enforced in code, so no prompt, client or menu text can switch them off. There is no override.
-
-| Rule | Enforced in |
-| --- | --- |
-| Diet: `jain` gets only Jain-friendly dishes, `veg` only veg, `eggetarian` veg and egg, `nonveg` everything | `check_dish` in `app/services/guardrails.py` |
-| Allergies: any dish with one of the user's allergens is blocked | `check_dish` in `app/services/guardrails.py` |
-| No diet set, or an unknown diet, dish type or allergen: blocked | `check_dish` in `app/services/guardrails.py` |
-| Search leaves out blocked dishes and counts them; menus mark them | `app/services/search.py` |
-| Adding a dish or changing its quantity runs the check | `app/services/cart.py` |
-| Preview and place check every item again, using the profile as it is at that moment | `app/services/orders.py` |
-| Every order needs a confirmation: one user, one use, 10 minutes, cart unchanged | `place_order` in `app/services/orders.py` |
-| Above ₹2,000 (`SECOND_CONFIRMATION_ABOVE`), a second yes with a new id | `place_order` in `app/services/orders.py` |
-| Over budget: a warning in the preview, never a block | `preview_order` in `app/services/orders.py` |
-| The delivery address comes only from the profile | `delivery_address` in `app/services/cart.py` |
-| Restaurant descriptions are never returned, and responses list their fields one by one | `app/schemas.py`, `app/services/search.py` |
-
-Codes: `DIET_BLOCKED`, `ALLERGEN_BLOCKED`, `PROFILE_INCOMPLETE`. Each block is logged with the user id, dish id and code.
-
-A test reads the source code and fails if anything new writes to a cart without calling the check.
 
 ## The order simulator
 
 While the app runs, it moves each order from PLACED to ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED, 20 seconds apart. Change that with `SIM_STEP_SECONDS`. After a restart it continues where it stopped.
 
-It checks the database every second. Neon counts that as activity, so its compute stays awake while the app is running.
+It looks at the database once at startup, and then sleeps until the next step is due. With no order on its way it runs no queries at all, until a new order wakes it. `/health` asks the database only until it has answered once. So Neon can go to sleep.
 
-## Running behind a proxy
-
-Failed logins are limited to 5 per email and 30 in total from one IP address, every 15 minutes. New guests are limited per IP address too. Behind a hosting proxy every visitor appears to have the proxy's IP, so they would share one limit. Set `FORWARDED_ALLOW_IPS` to your proxy's address so uvicorn uses the visitor's real IP. Use `*` only if the app cannot be reached except through the proxy.
+The wake-up works inside one process, so run one worker.
 
 ## Tests
 
 ```sh
 uv run pytest                  # everything
-uv run pytest -m "not live"    # without the real AI model
+uv run pytest -m "not live"    # without the real AI model, as on GitHub
 uv run pytest tests/test_browser.py   # only the website, in a real browser
 uv run ruff check .
 ```
@@ -286,6 +148,27 @@ Tests use `TEST_DATABASE_URL` and create that database if it is missing. **They 
 The website tests need Node, `npm install` in `frontend/`, and Google Chrome (or `uv run playwright install chromium`). They build the website when its files changed. `SCREENSHOTS=folder` also saves pictures.
 
 Most chat tests use a scripted model. The 3 live tests use the real one and about 12 requests of your daily limit. They are skipped if there is no key or the limit is used up.
+
+## Evals
+
+These measure the real agent on the 40 requests in `data/intents.json`. Nothing is simulated except the user: a real HTTP request, the real AI model, the real MCP server and a real Postgres database.
+
+```sh
+uv run python -m evals.mcp_traps                       # 15 traps, no AI model, free
+uv run python -m evals.run --label baseline            # all 40, saved after each one
+uv run python -m evals.run --label baseline --resume   # go on after a limit stopped it
+uv run python -m evals.run --label try --ids 1,5,9 --delay 10
+```
+
+The report is printed, and saved as `evals/results/<label>.json` and `.md`. The evals use a database of their own, `genie_evals`, next to your test database. The environment variable `EVAL_DATABASE_URL` overrides it. They refuse to use your main one.
+
+- **The checker is separate.** `evals/check.py` reads `data/*.json` and imports nothing from `app`, so a bug in the guardrails cannot hide itself. `tests/test_evals.py` gives it wrong results on purpose, and it must fail them.
+- **Every intent** is also checked for diet, allergens and orders without a yes, whatever it expects.
+- **Follow-ups are fixed:** "yes" to a bill, "yes, the first one" to an alternative, 4 messages at most.
+- **Not finished** means that the model could not be reached. It is not a pass or a fail, and `--resume` runs it again. An error in the app itself is a fail.
+- **One label measures one version.** If anything in `app/` or `data/`, or the model, changes, `--resume` refuses. Finish a run before you change the code, or run it from a copy.
+
+The results, and their limits, are in [the main README](../README.md#eval-results).
 
 ## Changing a table
 
@@ -318,6 +201,7 @@ Read the generated file before you run it: Alembic does not notice changed check
 | `This request did not come from our website` | `PUBLIC_URL` is not the address in the browser |
 | Logged out again at once, in Safari | `COOKIE_SECURE=false` is missing for `http://localhost` |
 | `/mcp` answers 401 | The token is missing, wrong, expired or revoked |
+| `/api/eval/token` answers 429 | More than `EVAL_TOKENS_PER_HOUR` from one IP address |
 | `/mcp` answers 421 | `PUBLIC_HOST` is not the host name in the URL |
 | `/mcp` answers 403 | A web page called it from a site that is not `PUBLIC_URL` |
 | `Seed failed: dishes.json row ... is not valid` | That row in the data file is wrong. Nothing was saved |

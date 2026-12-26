@@ -41,6 +41,8 @@ class Settings(BaseSettings):
 
     # New guests one IP address may start in an hour.
     guests_per_hour: int = Field(default=20, ge=1)
+    # Test tokens one IP address may get in an hour. High, so that it never blocks a test run.
+    eval_tokens_per_hour: int = Field(default=2000, ge=1)
 
     # The AI model behind the chat. Any OpenAI-compatible provider works.
     llm_base_url: str = "https://api.groq.com/openai/v1"

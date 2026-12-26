@@ -1,4 +1,5 @@
 import json
+import sys
 from datetime import time
 
 import pytest
@@ -7,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
 from app.models import Dish, Restaurant
-from app.seed import DATA_DIR, SeedError, seed
+from app.seed import DATA_DIR, SeedError, main, seed
 
 
 def count(session: Session, table) -> int:
@@ -108,3 +109,10 @@ def test_wrong_final_count_saves_nothing(session, tmp_path):
 def test_database_rejects_bad_values(session, change):
     with pytest.raises(IntegrityError):
         session.execute(text(f"UPDATE dishes SET {change} WHERE id = 'D0001'"))
+
+
+def test_if_empty_leaves_existing_data_alone(session, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["seed", "--if-empty"])
+    monkeypatch.setattr("app.seed.seed", lambda _: pytest.fail("it loaded the data again"))
+    main()
+    assert "nothing was loaded" in capsys.readouterr().out

@@ -2,10 +2,11 @@
 
 import secrets
 from datetime import datetime, timedelta
+from threading import Event
 from typing import Literal
 from uuid import UUID
 
-from sqlmodel import Session, col, select, update
+from sqlmodel import Session, col, func, select, update
 
 from app.config import get_settings
 from app.db import transaction
@@ -46,6 +47,11 @@ from app.services.cart import (
 from app.services.errors import AppError
 
 CONFIRMATION_LIFETIME = timedelta(minutes=10)
+
+# Wakes the simulator, which sleeps without touching the database. It works inside one process.
+simulator_alarm = Event()
+# An order this late was missed by the simulator, not only waiting for its turn.
+LATE = timedelta(seconds=2)
 
 # Every allowed move. Anything not listed is refused.
 MOVES: dict[str, tuple[str, ...]] = {
@@ -143,10 +149,15 @@ def bill_state(
 def place_order(
     session: Session, user: User, confirmation_id: str
 ) -> PlacedOut | SecondConfirmationOut:
-    """One transaction: if any step fails, nothing changes, not even the confirmation.
+    """For a large order, the first yes only earns a second confirmation id."""
+    result = _place(session, user, confirmation_id)
+    if result.placed:
+        simulator_alarm.set()  # only now: before the commit, the simulator could not see it
+    return result
 
-    For a large order, the first yes only earns a second confirmation id.
-    """
+
+def _place(session: Session, user: User, confirmation_id: str) -> PlacedOut | SecondConfirmationOut:
+    """One transaction: if any step fails, nothing changes, not even the confirmation."""
     now = utcnow()
     with transaction(session):
         # One UPDATE checks and uses it, so two requests can never both succeed.
@@ -213,6 +224,9 @@ def place_order(
 
 
 def _order_out(order: Order, restaurant: Restaurant) -> OrderOut:
+    if order.next_step_at and order.next_step_at < utcnow() - LATE:
+        # Placed in another process, such as the old version during a redeploy.
+        simulator_alarm.set()
     return OrderOut(
         id=order.id,
         status=order.status,
@@ -348,3 +362,8 @@ def advance_due_orders(session: Session, now: datetime) -> int:
         for order in orders:
             move_order(session, order, _next_status(order.status), now)
         return len(orders)
+
+
+def next_step_due(session: Session) -> datetime | None:
+    """When the simulator is needed again. None when no order is on its way."""
+    return session.exec(select(func.min(Order.next_step_at))).one()
