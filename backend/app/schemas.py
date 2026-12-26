@@ -1,0 +1,228 @@
+"""What the API accepts and returns. The rules themselves are in app/services."""
+
+from datetime import datetime, time
+from typing import Annotated, Self
+from uuid import UUID
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+from app.services.profile import clean_allergens, clean_city, clean_diet
+
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+# Postgres text cannot hold a zero byte, so refuse it here.
+ShortText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=r"^[^\x00]*$"),
+]
+# An id sent by the caller. Whether it exists is for the services to say.
+Id = Annotated[str, StringConstraints(max_length=100, pattern=r"^[^\x00]*$")]
+Diet = Annotated[str, AfterValidator(clean_diet)]
+Allergens = Annotated[list[str], Field(max_length=50), AfterValidator(clean_allergens)]
+City = Annotated[str, AfterValidator(clean_city)]
+Budget = Annotated[int, Field(gt=0, le=1_000_000)]
+
+
+class Input(BaseModel):
+    # A misspelled field is an error. Ignoring "alergens" would be a safety risk.
+    model_config = ConfigDict(extra="forbid")
+
+
+class ProfileIn(Input):
+    """Every field is optional. Only the fields that were sent are used."""
+
+    address: ShortText | None = None
+    city: City | None = None
+    lat: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
+    lng: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
+    diet: Diet | None = None
+    allergens: Allergens = []
+    budget: Budget | None = None
+
+    @model_validator(mode="after")
+    def _position_is_a_pair(self) -> Self:
+        if (self.lat is None) != (self.lng is None):
+            raise ValueError("Send lat and lng together")
+        return self
+
+    def sent_profile(self) -> dict:
+        return self.model_dump(include=set(ProfileIn.model_fields), exclude_unset=True)
+
+
+class SignupIn(ProfileIn):
+    email: Email
+    password: str = Field(min_length=8, max_length=256)
+    name: ShortText
+
+
+class LoginIn(Input):
+    email: Email
+    password: str = Field(max_length=256)
+
+
+class TokenNameIn(Input):
+    name: ShortText
+
+
+class EvalTokenIn(BaseModel):
+    # Fixed by the judges' tests, so extra fields are allowed here.
+    diet: Diet
+    allergens: Allergens = []
+    city: City
+    budget: Budget = 500
+
+
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    address: str | None
+    city: str | None
+    lat: float | None
+    lng: float | None
+    diet: str | None
+    allergens: list[str]
+    budget: int | None
+
+
+class MeOut(BaseModel):
+    email: str
+    name: str
+    created_at: datetime
+    profile: ProfileOut
+
+
+class TokenOut(BaseModel):
+    token: str
+
+
+class SignupOut(TokenOut):
+    user: MeOut
+
+
+class TokenInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    kind: str
+    name: str | None
+    created_at: datetime
+    expires_at: datetime
+
+
+class NewTokenOut(TokenInfo):
+    token: str
+
+
+class DishOut(BaseModel):
+    id: str
+    name: str
+    price: int
+    spice_level: int
+    allergens: list[str]
+    veg_type: str
+    jain_friendly: bool
+    rating: float
+    eta_minutes: int | None
+
+
+class RestaurantOut(BaseModel):
+    """Has no description on purpose: that text is untrusted."""
+
+    id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    price_band: int
+    is_open: bool
+    opens_at: time
+    closes_at: time
+    delivers_to_you: bool
+    dishes: list[DishOut] = []
+
+
+class SearchOut(BaseModel):
+    city: str
+    total_dishes: int  # before the limit
+    restaurants: list[RestaurantOut]
+    reason: str | None  # why nothing was found
+
+
+class MenuOut(BaseModel):
+    restaurant: RestaurantOut
+
+
+class RestaurantBrief(BaseModel):
+    id: str
+    name: str
+
+
+class AddItemIn(Input):
+    dish_id: Id
+    quantity: int = 1
+
+
+class QuantityIn(Input):
+    quantity: int
+
+
+class CartLine(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    quantity: int
+    line_total: int
+
+
+class CartOut(BaseModel):
+    restaurant: RestaurantBrief | None
+    items: list[CartLine]
+    total: int
+    eta_minutes: int | None
+
+
+class PreviewOut(CartOut):
+    confirmation_id: str
+    expires_at: datetime
+    address: str
+
+
+class PlaceOrderIn(Input):
+    confirmation_id: Id
+
+
+class OrderOut(BaseModel):
+    id: UUID
+    status: str
+    restaurant: RestaurantBrief
+    total: int
+    address: str
+    created_at: datetime
+
+
+class OrderLine(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    dish_id: str
+    name: str
+    price: int
+    quantity: int
+
+
+class OrderEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    status: str
+    created_at: datetime
+
+
+class OrderDetail(OrderOut):
+    items: list[OrderLine]
+    history: list[OrderEventOut]

@@ -5,7 +5,9 @@ import os
 import psycopg
 import pytest
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from psycopg import sql
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from alembic import command
@@ -29,6 +31,7 @@ get_settings.cache_clear()
 from sqlmodel import Session  # noqa: E402
 
 from app.db import engine  # noqa: E402
+from app.main import app  # noqa: E402
 from app.seed import seed  # noqa: E402
 
 
@@ -62,3 +65,13 @@ def session(migrated: None):
         seed(session)
         yield session
         session.rollback()
+
+
+@pytest.fixture
+def client(session: Session) -> TestClient:
+    """The API, with no accounts and no failed logins left over from another test."""
+    session.execute(text("DELETE FROM orders"))
+    session.execute(text("DELETE FROM users"))
+    session.execute(text("DELETE FROM login_failures"))
+    session.commit()
+    return TestClient(app)

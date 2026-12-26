@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -28,6 +28,13 @@ class Settings(BaseSettings):
 
     database_url: str
     test_database_url: str | None = None
+
+    # Used to estimate delivery time.
+    delivery_speed_kmh: float = Field(default=25, gt=0)
+    # When true, restaurants also stop taking orders outside opens_at to closes_at.
+    enforce_open_hours: bool = False
+    # How long the simulator leaves an order in each status.
+    sim_step_seconds: float = Field(default=20, gt=0)
 
     @field_validator("database_url", "test_database_url")
     @classmethod

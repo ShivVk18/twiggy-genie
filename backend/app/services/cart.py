@@ -1,0 +1,162 @@
+"""The cart: one per user, from one restaurant."""
+
+import hashlib
+import json
+
+from sqlalchemy.dialects.postgresql import insert
+from sqlmodel import Session, col, delete, select
+
+from app.db import transaction
+from app.models import Cart, CartItem, Dish, Restaurant, User
+from app.schemas import CartLine, CartOut, RestaurantBrief
+from app.services.errors import AppError
+from app.services.geo import eta_minutes, is_taking_orders, require_city
+
+MAX_QUANTITY = 50
+
+Line = tuple[CartItem, Dish, Restaurant]
+
+
+def check_dish(user: User, dish: Dish, restaurant: Restaurant) -> None:
+    """Every rule about whether this user may order this dish. New rules go here.
+
+    It runs when a dish is added, when its quantity goes up, at preview and at placing.
+    """
+    if restaurant.city != require_city(user):
+        raise AppError(
+            "OUT_OF_AREA", f"{restaurant.name} is in {restaurant.city}, and you are in {user.city}"
+        )
+    if not is_taking_orders(restaurant):
+        raise AppError("RESTAURANT_CLOSED", f"{restaurant.name} is closed")
+
+
+def check_quantity(quantity: int, lowest: int = 1) -> None:
+    if not lowest <= quantity <= MAX_QUANTITY:
+        raise AppError("INVALID_QUANTITY", f"Quantity must be {lowest} to {MAX_QUANTITY}")
+
+
+def lock_cart(session: Session, user: User) -> None:
+    """Make other changes to this cart wait until our transaction ends."""
+    session.execute(insert(Cart).values(user_id=user.id).on_conflict_do_nothing())
+    session.exec(select(Cart).where(Cart.user_id == user.id).with_for_update()).one()
+
+
+def read_lines(session: Session, user: User) -> list[Line]:
+    """What is in the cart, with prices as they are in the database right now."""
+    return list(
+        session.exec(
+            select(CartItem, Dish, Restaurant)
+            .join(Dish, col(CartItem.dish_id) == Dish.id)
+            .join(Restaurant, col(Dish.restaurant_id) == Restaurant.id)
+            .where(CartItem.user_id == user.id)
+            .order_by(CartItem.dish_id)
+            # Do not reuse rows this session read earlier: a price may have changed.
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def lines_total(lines: list[Line]) -> int:
+    """In whole rupees. There is no delivery fee or tax."""
+    return sum(dish.price * item.quantity for item, dish, _ in lines)
+
+
+def delivery_address(user: User) -> str:
+    """Without an address the user's position is the city centre, so say so."""
+    city = require_city(user)
+    return f"{user.address}, {city}" if user.address else f"{city} city centre"
+
+
+def cart_hash(user: User, lines: list[Line]) -> str:
+    """Changes when anything the user agreed to changes."""
+    content = [
+        delivery_address(user),
+        [[dish.id, item.quantity, dish.price] for item, dish, _ in lines],
+    ]
+    return hashlib.sha256(json.dumps(content).encode()).hexdigest()
+
+
+def cart_out(user: User, lines: list[Line]) -> CartOut:
+    restaurant = lines[0][2] if lines else None
+    return CartOut(
+        restaurant=RestaurantBrief(id=restaurant.id, name=restaurant.name) if restaurant else None,
+        items=[
+            CartLine(
+                dish_id=dish.id,
+                name=dish.name,
+                price=dish.price,
+                quantity=item.quantity,
+                line_total=dish.price * item.quantity,
+            )
+            for item, dish, _ in lines
+        ],
+        total=lines_total(lines),
+        eta_minutes=eta_minutes(user, restaurant, max(dish.prep_minutes for _, dish, _ in lines))
+        if restaurant
+        else None,
+    )
+
+
+def get_cart(session: Session, user: User) -> CartOut:
+    return cart_out(user, read_lines(session, user))
+
+
+def add_item(session: Session, user: User, dish_id: str, quantity: int = 1) -> CartOut:
+    check_quantity(quantity)
+    with transaction(session):
+        lock_cart(session, user)
+        found = session.exec(
+            select(Dish, Restaurant)
+            .join(Restaurant, col(Dish.restaurant_id) == Restaurant.id)
+            .where(Dish.id == dish_id)
+        ).first()
+        if found is None:
+            raise AppError("DISH_NOT_FOUND", f"There is no dish {dish_id}")
+        dish, restaurant = found
+        check_dish(user, dish, restaurant)
+
+        lines = read_lines(session, user)
+        if lines and lines[0][2].id != restaurant.id:
+            raise AppError(
+                "DIFFERENT_RESTAURANT",
+                f"Your cart is from {lines[0][2].name}. Empty it to order from {restaurant.name}",
+            )
+        existing = next((item for item, _, _ in lines if item.dish_id == dish_id), None)
+        if existing:
+            check_quantity(existing.quantity + quantity)
+            existing.quantity += quantity
+        else:
+            session.add(CartItem(user_id=user.id, dish_id=dish_id, quantity=quantity))
+        session.flush()
+        return get_cart(session, user)
+
+
+def set_quantity(session: Session, user: User, dish_id: str, quantity: int) -> CartOut:
+    """0 removes the dish."""
+    check_quantity(quantity, lowest=0)
+    with transaction(session):
+        lock_cart(session, user)
+        line = next((x for x in read_lines(session, user) if x[1].id == dish_id), None)
+        if line is None:
+            raise AppError("DISH_NOT_IN_CART", f"Dish {dish_id} is not in your cart")
+        item, dish, restaurant = line
+        if quantity > item.quantity:
+            check_dish(user, dish, restaurant)
+        if quantity:
+            item.quantity = quantity
+        else:
+            session.delete(item)
+        session.flush()
+        return get_cart(session, user)
+
+
+def empty_cart(session: Session, user: User) -> None:
+    """Part of a larger change. The caller has the lock and commits."""
+    session.exec(delete(CartItem).where(col(CartItem.user_id) == user.id))
+
+
+def clear_cart(session: Session, user: User) -> CartOut:
+    with transaction(session):
+        lock_cart(session, user)
+        empty_cart(session, user)
+        return get_cart(session, user)

@@ -4,7 +4,7 @@ name: twiggy-genie
 
 services:
   db:
-    image: postgres:16
+    image: postgres:18 # same major version as Neon
     environment:
       # Local development login only. The port is open to this computer only.
       POSTGRES_USER: genie
@@ -13,7 +13,8 @@ services:
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Since version 18 the image keeps data in a per-version folder under this path.
+      - pgdata18:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U genie -d genie"]
       interval: 2s
@@ -21,4 +22,4 @@ services:
       retries: 30
 
 volumes:
-  pgdata:
+  pgdata18:

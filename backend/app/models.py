@@ -39,7 +39,7 @@ def created_at() -> datetime:
 class User(SQLModel, table=True):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("diet IN ('veg', 'egg', 'nonveg', 'jain')", name="diet"),
+        CheckConstraint("diet IN ('jain', 'veg', 'eggetarian', 'nonveg')", name="diet"),
         CheckConstraint("budget > 0", name="budget"),
     )
 
@@ -63,12 +63,35 @@ class ApiToken(SQLModel, table=True):
 
     # Only the hash is stored. The real token is never written anywhere.
     token_hash: str = Field(primary_key=True)
+    # What the owner uses to name a token. Safe to show, and useless for logging in.
+    id: UUID = Field(
+        default_factory=uuid4,
+        unique=True,
+        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
+    )
     user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
     kind: str
     name: str | None = None
     created_at: datetime = created_at()
     expires_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     revoked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class LoginFailure(SQLModel, table=True):
+    """Recent failed logins. Kept in the database so the limit survives a restart."""
+
+    __tablename__ = "login_failures"
+    __table_args__ = (Index(None, "ip", "email"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    ip: str
+    email: str
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        index=True,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+    )
 
 
 class Restaurant(SQLModel, table=True):
@@ -132,7 +155,7 @@ class CartItem(SQLModel, table=True):
 class Confirmation(SQLModel, table=True):
     __tablename__ = "confirmations"
 
-    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    id: str = Field(primary_key=True)  # cnf_ and a random part that cannot be guessed
     user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
     cart_hash: str
     total: int
@@ -142,7 +165,11 @@ class Confirmation(SQLModel, table=True):
 
 class Order(SQLModel, table=True):
     __tablename__ = "orders"
-    __table_args__ = (Index(None, "user_id", "created_at"),)
+    __table_args__ = (
+        Index(None, "user_id", "created_at"),
+        # Only orders still moving, which is all the simulator looks for.
+        Index(None, "next_step_at", postgresql_where=text("next_step_at IS NOT NULL")),
+    )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     # No cascade: deleting a user must not silently delete order history.
@@ -152,6 +179,8 @@ class Order(SQLModel, table=True):
     total: int
     address: str
     created_at: datetime = created_at()
+    # When the simulator moves this order on. Empty once it is delivered or cancelled.
+    next_step_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 class OrderItem(SQLModel, table=True):
