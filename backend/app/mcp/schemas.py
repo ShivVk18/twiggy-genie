@@ -75,6 +75,8 @@ class CartItemResult(Output):
     price: Rupees
     quantity: int
     line_total: Rupees
+    allergens: list[str]
+    veg_type: str = Field(description="veg, egg or nonveg")
 
 
 class CartResult(Output):
@@ -131,3 +133,37 @@ class OrderResult(Output):
     created_at: datetime
     items: list[OrderItemResult]
     history: list[OrderEventResult] = Field(description="Every status so far, oldest first")
+
+
+class PastItemResult(Output):
+    dish_id: str
+    name: str
+    quantity: int
+
+
+class PastOrderResult(Output):
+    order_id: UUID
+    restaurant: RestaurantName
+    total: Rupees
+    created_at: datetime
+    items: list[PastItemResult]
+
+
+class UsualDishResult(Output):
+    dish_id: str
+    name: str
+    restaurant: RestaurantName
+    times_ordered: int
+    last_quantity: int = Field(description="How many the user took the last time")
+    price: int = Field(description="Today's price in Indian rupees")
+    can_order: bool = Field(description="False: closed, or not allowed for this user. See problem")
+    problem: str | None
+
+
+class HistoryResult(Output):
+    orders: list[PastOrderResult] = Field(description="Up to 5 delivered orders, newest first")
+    usual: list[UsualDishResult] = Field(description="Up to 3 dishes, the most ordered first")
+
+
+class AllergiesResult(Output):
+    allergens: list[str] = Field(description="Every allergy now in the profile")

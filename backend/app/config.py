@@ -2,8 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
 
-from pydantic import AnyHttpUrl, Field, field_validator
+from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -38,10 +39,26 @@ class Settings(BaseSettings):
     # How long the simulator leaves an order in each status.
     sim_step_seconds: float = Field(default=20, gt=0)
 
+    # New guests one IP address may start in an hour.
+    guests_per_hour: int = Field(default=20, ge=1)
+
+    # The AI model behind the chat. Any OpenAI-compatible provider works.
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: str | None = None
+    groq_api_key: str | None = None  # used when llm_api_key is not set
+    llm_model: str = "openai/gpt-oss-120b"
+    # How long a reasoning model thinks. Leave it empty for a provider that does not know it.
+    llm_reasoning_effort: str = "low"
+    # US dollars per million tokens, for the cost saved with each message.
+    llm_input_price: float = Field(default=0.15, ge=0)
+    llm_output_price: float = Field(default=0.60, ge=0)
+
     # Where the deployed server is reached. /mcp refuses requests for any other host, except
     # localhost, with 421.
     public_host: str = "localhost"
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8000")
+    # The login cookie is sent only over HTTPS. Turn this off for http://localhost, never elsewhere.
+    cookie_secure: bool = True
 
     @field_validator("public_host")
     @classmethod
@@ -50,6 +67,16 @@ class Settings(BaseSettings):
         if not value or "/" in value or ":" in value:
             raise ValueError("must be a host name only, such as api.example.com")
         return value
+
+    @property
+    def is_local(self) -> bool:
+        return self.public_host in {"localhost", "127.0.0.1"}
+
+    @model_validator(mode="after")
+    def _plain_http_only_on_localhost(self) -> Self:
+        if not self.cookie_secure and not self.is_local:
+            raise ValueError("COOKIE_SECURE=false is only for localhost. Remove it")
+        return self
 
     @field_validator("database_url", "test_database_url")
     @classmethod

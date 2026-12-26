@@ -82,6 +82,15 @@ def apply_profile(session: Session, user: User, changes: dict) -> None:
         user.lat, user.lng = city_centre(session, user.city) if user.city else (None, None)
 
 
+def add_allergies(session: Session, user: User, allergens: list[str]) -> list[str]:
+    """Only ever adds. Returns the full list."""
+    session.refresh(user, with_for_update=True)
+    user.allergens = clean_allergens([*user.allergens, *allergens])
+    session.commit()
+    session.refresh(user)
+    return user.allergens
+
+
 def update_profile(session: Session, user: User, changes: dict) -> User:
     # Lock the row, so two updates at once cannot mix one's city with the other's position.
     session.refresh(user, with_for_update=True)

@@ -15,6 +15,7 @@ def me_out(user: User) -> MeOut:
     return MeOut(
         email=user.email,
         name=user.name,
+        is_guest=user.is_guest,
         created_at=user.created_at,
         profile=ProfileOut.model_validate(user),
     )

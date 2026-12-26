@@ -7,7 +7,7 @@ from datetime import UTC, datetime, time
 from uuid import UUID, uuid4
 
 from sqlalchemy import CheckConstraint, Column, DateTime, Index, Text, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
 # Predictable constraint names, so later migrations can refer to them.
@@ -48,6 +48,7 @@ class User(SQLModel, table=True):
     password_hash: str | None = None
     name: str
     is_eval: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+    is_guest: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
     address: str | None = None
     city: str | None = None
     lat: float | None = None
@@ -92,6 +93,16 @@ class LoginFailure(SQLModel, table=True):
         sa_type=DateTime(timezone=True),
         sa_column_kwargs={"server_default": text("now()")},
     )
+
+
+class GuestStart(SQLModel, table=True):
+    """Guests started recently, to limit how many one IP address can make."""
+
+    __tablename__ = "guest_starts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    ip: str = Field(index=True)
+    created_at: datetime = created_at()
 
 
 class Restaurant(SQLModel, table=True):
@@ -208,4 +219,57 @@ class OrderEvent(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     order_id: UUID = Field(foreign_key="orders.id", ondelete="CASCADE")
     status: str
+    created_at: datetime = created_at()
+
+
+class Conversation(SQLModel, table=True):
+    """A chat with Genie, and what its order gate needs to know."""
+
+    __tablename__ = "conversations"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
+    # Said in this chat, on top of the ones in the profile. Never removed.
+    extra_allergens: list[str] = Field(default_factory=list, sa_column=text_array())
+    allergy_offer_made: bool = Field(
+        default=False, sa_column_kwargs={"server_default": text("false")}
+    )
+    # What a clear yes would place, and the user message that was being answered when it was shown.
+    pending_confirmation_id: str | None = None
+    preview_message_id: int | None = None
+    # A message is being answered until then. It runs out, so a crash cannot lock the chat.
+    busy_until: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = created_at()
+
+
+class Message(SQLModel, table=True):
+    __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'assistant', 'tool')", name="role"),
+        Index(None, "conversation_id", "id"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: UUID = Field(foreign_key="conversations.id", ondelete="CASCADE")
+    role: str
+    content: str  # of a tool: the short result the model was given
+    # What the model asked for: [{"id", "name", "arguments"}]
+    tool_calls: list[dict] | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True)))
+    # Set on a tool's result.
+    tool_call_id: str | None = None
+    tool_name: str | None = None
+    summary: str | None = None
+    # Also on a tool's result, for the trace in the web chat. Empty when the tool did not run.
+    tool_ok: bool | None = None
+    tool_code: str | None = None  # of the error
+    tool_input: dict | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True)))
+    tool_output: dict | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True)))
+    tool_ms: int | None = None
+    # Set on a user's message: what answering it took.
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: float | None = None
+    model_call_count: int | None = None
+    tool_call_count: int | None = None
+    duration_ms: int | None = None
     created_at: datetime = created_at()

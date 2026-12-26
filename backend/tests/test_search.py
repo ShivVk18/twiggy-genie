@@ -174,3 +174,16 @@ def test_opening_hours(monkeypatch, opens, closes, utc, expected):
     assert is_taking_orders(restaurant, now) is expected
     restaurant.is_open = False
     assert not is_taking_orders(restaurant, now)
+
+
+@pytest.mark.parametrize("query", ["spicy", "Spicy!", "some spicy food"])
+def test_spicy_is_a_level_and_not_a_name(client, session, query):
+    me = Shopper(client, session)
+    expected = me.search(min_spice=3, limit=100)
+    found = me.search(query=query, limit=100)
+    assert found["total_dishes"] == expected["total_dishes"] > 0
+    paneer = me.search(query="spicy paneer", limit=100)["restaurants"]
+    dishes = [dish for restaurant in paneer for dish in restaurant["dishes"]]
+    assert dishes and all(dish["spice_level"] >= 3 for dish in dishes)
+    mild = me.search(query="spicy", min_spice=1, limit=100)
+    assert mild["total_dishes"] > expected["total_dishes"]

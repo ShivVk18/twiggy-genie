@@ -11,13 +11,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.models import ApiToken, User, utcnow
-from app.services.login_limit import clear_failures, start_attempt
+from app.services.login_limit import clear_failures, count_guest, start_attempt
 from app.services.profile import apply_profile
 
 TOKEN_LIFETIMES = {
     "login": timedelta(days=30),
     "mcp": timedelta(days=90),
     "eval": timedelta(hours=24),
+    "guest": timedelta(days=7),
 }
 
 _hasher = PasswordHasher()  # Argon2id
@@ -155,3 +156,16 @@ def create_eval_user(session: Session, profile: dict) -> str:
     raw, _ = _add_token(session, user.id, "eval")
     session.commit()
     return raw
+
+
+def create_guest(session: Session, profile: dict, ip: str) -> tuple[str, User]:
+    """Someone trying the website without an account. Like an eval user, but limited per IP."""
+    count_guest(session, ip)
+    user = User(email=f"guest-{uuid4()}@guest.invalid", name="Guest", is_guest=True)
+    apply_profile(session, user, profile)
+    session.add(user)
+    session.flush()
+    raw, _ = _add_token(session, user.id, "guest")
+    session.commit()
+    session.refresh(user)
+    return raw, user

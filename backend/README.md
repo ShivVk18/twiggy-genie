@@ -1,6 +1,6 @@
 # Twiggy Genie backend
 
-The food ordering API. It has accounts, search, menus, carts, orders, an order simulator, and an MCP server so that AI assistants can use all of it.
+The food ordering API. It has accounts, search, menus, carts, orders, an order simulator, an MCP server so that AI assistants can use all of it, and Genie, our own AI agent. It also serves the website from [frontend/](../frontend/).
 
 You need [uv](https://docs.astral.sh/uv/) and either Docker or a Neon account. Run every command from this `backend/` folder.
 
@@ -36,6 +36,34 @@ The port is 5433 so it does not clash with a Postgres already running on 5432. `
    uv run python -m app.seed
    uv run uvicorn app.main:app --reload
    ```
+
+## Open the website
+
+Build it once, and again after a change in `frontend/`:
+
+```sh
+cd ../frontend && npm install && npm run build && cd ../backend
+uv run uvicorn app.main:app --reload
+```
+
+| Address | Page |
+| --- | --- |
+| <http://localhost:8000/> | the landing page |
+| <http://localhost:8000/chat> | the chat, with login and guest start |
+| <http://localhost:8000/orders>, <http://localhost:8000/profile> | past orders, and the profile |
+
+**Try it as a guest:** open `/chat`, choose what you eat, your allergies and a city, and press "Start as a guest". No account is needed. A guest lasts 7 days, and one IP address can start 20 in an hour (`GUESTS_PER_HOUR`).
+
+To work on the pages, run `npm run dev` in `frontend/` and open <http://localhost:5173/chat>. It sends `/api` to port 8000.
+
+### How the browser stays logged in
+
+`/api/web/signup`, `/login` and `/guest` put the token in a cookie and never in the answer.
+
+- The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. For Safari on `http://localhost`, set `COOKIE_SECURE=false`.
+- A request that changes something and uses the cookie must have our own `Origin` (`PUBLIC_URL`). Otherwise it gets a 403. On localhost any port is fine.
+- The `Authorization` header works everywhere, as before, and wins over the cookie.
+- `/mcp` accepts only the header.
 
 ## Get a test token
 
@@ -130,7 +158,7 @@ claude mcp add --transport http twiggy-genie http://localhost:8000/mcp \
 | --- | --- |
 | `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `jain_only`, `max_price`, `min_rating`, `max_eta`, `min_spice`, `max_spice`, `exclude_allergens`, `limit` |
 | `get_menu` | `restaurant_id` |
-| `add_to_cart` | `dish_id`, `quantity` (1 if left out) |
+| `add_to_cart` | `dish_id`, `quantity` (1 if left out), `exclude_allergens` (optional) |
 | `view_cart` | none |
 | `update_cart_item` | `dish_id`, `quantity` (0 removes) |
 | `clear_cart` | none |
@@ -138,6 +166,8 @@ claude mcp add --transport http twiggy-genie http://localhost:8000/mcp \
 | `place_order` | `confirmation_id` |
 | `track_order` | `order_id` (the latest order if left out) |
 | `cancel_order` | `order_id` |
+| `get_order_history` | none |
+| `save_allergies` | `allergens` |
 
 - `place_order` can answer `placed: false`. No order exists then: ask the user again and use `next_confirmation_id`.
 - A failed call reads `Error executing tool add_to_cart: DIFFERENT_RESTAURANT: ...`. The SDK adds the first part. The code and what to do next follow it.
@@ -146,6 +176,69 @@ claude mcp add --transport http twiggy-genie http://localhost:8000/mcp \
 ### When you deploy
 
 Set `PUBLIC_HOST` (such as `api.example.com`, without `https://`) and `PUBLIC_URL` (such as `https://api.example.com`). Without `PUBLIC_HOST`, `/mcp` answers 421 to everyone.
+
+## Chat with Genie
+
+Genie is the AI agent. It needs a key for an AI model: put `GROQ_API_KEY` (from <https://console.groq.com/keys>) in `.env`, then restart the app.
+
+With a test token in `T`:
+
+```sh
+curl -N http://localhost:8000/api/chat -H "Authorization: Bearer $T" \
+  -H 'Content-Type: application/json' -d '{"message": "order something spicy under 300, no peanuts"}'
+```
+
+The answer is a stream of Server-Sent Events. The last one, `done`, has the `conversation_id`. Send it with the next message:
+
+```sh
+curl -N http://localhost:8000/api/chat -H "Authorization: Bearer $T" \
+  -H 'Content-Type: application/json' -d '{"message": "yes", "conversation_id": "CONVERSATION_ID"}'
+```
+
+| Event | Data |
+| --- | --- |
+| `text` | `text`: the next part of the reply |
+| `tool_start` | `id`, `tool`, `input`, and a `summary` to show the user |
+| `tool_end` | the same `id` and `tool`, with `ok`, `code`, `summary`, `result` and `ms` |
+| `cart` | the cart after a change |
+| `preview` | items, total, time and address of an order that is not placed yet |
+| `order_placed` | `order_id`, `total` |
+| `error` | `code`, `message` |
+| `done` | `conversation_id`, `awaiting_confirmation`, tokens, cost and time |
+
+- `"confirm": true` with a message counts as a clear yes. It is for a "Place order" button. Show that button while `awaiting_confirmation` is true.
+- The answer's `X-Conversation-Id` header has the id before the first event.
+- `GET /api/chat/{conversation_id}` returns the saved messages, with each tool's input, result and time. `bill` says whether the last preview still fits the cart: `open`, `changed` or `expired`.
+- Inputs and results never contain a token or a confirmation id.
+- `GET /api/orders/{id}/events` streams each status until the order is delivered or cancelled.
+- A second message while Genie is still answering gets a 409.
+
+What each message took is saved on the user's row in `messages`: `input_tokens`, `output_tokens`, `cost_usd`, `model_call_count`, `tool_call_count` and `duration_ms`.
+
+### What the code decides, not the AI
+
+| Rule | Where |
+| --- | --- |
+| An order needs a saved preview, a newer message, and a clear yes in it | `app/agent/loop.py`, `app/agent/store.py` |
+| What a clear yes is | `app/agent/yes.py` |
+| Allergies said in the chat, such as "no peanuts" | `app/agent/allergies.py` |
+| At most 8 model calls for one message | `app/agent/loop.py` |
+
+### Use another model
+
+Any OpenAI-compatible provider works. Set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_INPUT_PRICE` and `LLM_OUTPUT_PRICE` in `.env`. If it refuses `reasoning_effort`, set `LLM_REASONING_EFFORT=` to nothing.
+
+### Stopping the app
+
+An open order stream keeps the app from stopping until the order is delivered. In production, and with `--reload`, add a limit:
+
+```sh
+uv run uvicorn app.main:app --timeout-graceful-shutdown 5
+```
+
+### Rate limits
+
+One order takes about 7 model calls of 2,000 to 2,500 tokens. A free Groq key may allow only 8,000 tokens a minute and 100 requests a day. When Genie reaches the limit for a minute, it waits as long as Groq asks, up to 60 seconds, so a reply can be slow. Check your limits at <https://console.groq.com/settings/limits>.
 
 ## Guardrails
 
@@ -177,23 +270,29 @@ It checks the database every second. Neon counts that as activity, so its comput
 
 ## Running behind a proxy
 
-Failed logins are limited to 5 per email and 30 in total from one IP address, every 15 minutes. Behind a hosting proxy every visitor appears to have the proxy's IP, so they would share one limit. Set `FORWARDED_ALLOW_IPS` to your proxy's address so uvicorn uses the visitor's real IP. Use `*` only if the app cannot be reached except through the proxy.
+Failed logins are limited to 5 per email and 30 in total from one IP address, every 15 minutes. New guests are limited per IP address too. Behind a hosting proxy every visitor appears to have the proxy's IP, so they would share one limit. Set `FORWARDED_ALLOW_IPS` to your proxy's address so uvicorn uses the visitor's real IP. Use `*` only if the app cannot be reached except through the proxy.
 
 ## Tests
 
 ```sh
-uv run pytest
+uv run pytest                  # everything
+uv run pytest -m "not live"    # without the real AI model
+uv run pytest tests/test_browser.py   # only the website, in a real browser
 uv run ruff check .
 ```
 
 Tests use `TEST_DATABASE_URL` and create that database if it is missing. **They drop every table in it**, so they refuse to run unless its name ends in `_test`. Use the Docker database for tests even if the app uses Neon.
+
+The website tests need Node, `npm install` in `frontend/`, and Google Chrome (or `uv run playwright install chromium`). They build the website when its files changed. `SCREENSHOTS=folder` also saves pictures.
+
+Most chat tests use a scripted model. The 3 live tests use the real one and about 12 requests of your daily limit. They are skipped if there is no key or the limit is used up.
 
 ## Changing a table
 
 Edit `app/models.py`, then:
 
 ```sh
-uv run alembic revision --autogenerate --rev-id 0005 -m "what changed"
+uv run alembic revision --autogenerate --rev-id 0007 -m "what changed"
 uv run alembic upgrade head
 ```
 
@@ -214,6 +313,10 @@ Read the generated file before you run it: Alembic does not notice changed check
 | `connection refused` | The database is not running: `docker compose up -d --wait` |
 | `relation "restaurants" does not exist` | The tables are missing: `uv run alembic upgrade head` |
 | `column ... does not exist` | New code, old tables: `uv run alembic upgrade head` |
+| `/api/chat` answers 503 | `.env` has no `LLM_API_KEY` or `GROQ_API_KEY` |
+| `/` or `/chat` answers 503 | The website is not built: `npm run build` in `frontend/` |
+| `This request did not come from our website` | `PUBLIC_URL` is not the address in the browser |
+| Logged out again at once, in Safari | `COOKIE_SECURE=false` is missing for `http://localhost` |
 | `/mcp` answers 401 | The token is missing, wrong, expired or revoked |
 | `/mcp` answers 421 | `PUBLIC_HOST` is not the host name in the URL |
 | `/mcp` answers 403 | A web page called it from a site that is not `PUBLIC_URL` |

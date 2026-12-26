@@ -1,0 +1,10 @@
+/* The chat app. Colours, type and focus come from the landing page's file. */
+@import "../index.css";
+
+html.app { background: var(--ivory); }
+html.app body { min-height: 100dvh; }
+
+@keyframes genie-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.appear { animation: genie-in 0.24s ease-out; }

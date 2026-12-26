@@ -50,7 +50,7 @@ export function Nav() {
             Twiggy Genie
           </a>
           <div className="hidden items-center md:flex">{LINKS.map((l, i) => link(l, i))}</div>
-          <Button asChild size="sm" className="md:ml-4"><a href="#ask" onClick={go('ask')}>Try it</a></Button>
+          <Button asChild size="sm" className="md:ml-4"><a href="/chat">Try it</a></Button>
           <Button ref={toggle} variant="ghost" size="icon" className="md:hidden" aria-expanded={open} aria-controls="phone-menu" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>
             {open ? <X /> : <Menu />}
           </Button>

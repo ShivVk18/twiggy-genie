@@ -62,6 +62,12 @@ class SignupIn(ProfileIn):
     name: ShortText
 
 
+class GuestIn(Input):
+    diet: Diet
+    allergens: Allergens = []
+    city: City
+
+
 class LoginIn(Input):
     email: Email
     password: str = Field(max_length=256)
@@ -94,6 +100,7 @@ class ProfileOut(BaseModel):
 class MeOut(BaseModel):
     email: str
     name: str
+    is_guest: bool
     created_at: datetime
     profile: ProfileOut
 
@@ -189,6 +196,8 @@ class CartLine(BaseModel):
     price: int
     quantity: int
     line_total: int
+    allergens: list[str]
+    veg_type: str
 
 
 class CartOut(BaseModel):
@@ -241,6 +250,36 @@ class OrderDetail(OrderOut):
     history: list[OrderEventOut]
 
 
+class PastItem(BaseModel):
+    dish_id: str
+    name: str
+    quantity: int
+
+
+class PastOrder(BaseModel):
+    id: UUID
+    restaurant: RestaurantBrief
+    total: int
+    created_at: datetime
+    items: list[PastItem]
+
+
+class UsualDish(BaseModel):
+    dish_id: str
+    name: str
+    restaurant: RestaurantBrief
+    times_ordered: int
+    last_quantity: int
+    price: int  # today
+    can_order: bool  # right now, by this user
+    problem: str | None
+
+
+class HistoryOut(BaseModel):
+    orders: list[PastOrder]
+    usual: list[UsualDish]
+
+
 class PlacedOut(OrderDetail):
     placed: Literal[True] = True
 
@@ -254,3 +293,37 @@ class SecondConfirmationOut(BaseModel):
     message: str
     confirmation_id: str
     expires_at: datetime
+
+
+class ChatIn(Input):
+    message: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=1000, pattern=r"^[^\x00]*$"
+        ),
+    ]
+    conversation_id: UUID | None = None  # left out to start a new chat
+    confirm: bool = False  # true from a "Place order" button
+
+
+class ChatMessageOut(BaseModel):
+    id: int
+    role: str
+    content: str
+    tool: str | None
+    # Set when a tool ran. A tool call that was refused before it ran has none of them.
+    ok: bool | None
+    code: str | None
+    input: dict | None
+    result: dict | None
+    ms: int | None
+    created_at: datetime
+
+
+class ChatOut(BaseModel):
+    id: UUID
+    awaiting_confirmation: bool  # a clear yes would place the order that was shown
+    # Of the order that was shown last: is it still the same as the cart?
+    bill: Literal["open", "changed", "expired"] | None
+    busy: bool  # still working on the last message
+    messages: list[ChatMessageOut]

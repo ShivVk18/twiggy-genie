@@ -8,13 +8,16 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api import auth, health, me, shop
+from app.api import auth, chat, health, me, pages, shop, web
 from app.mcp.server import http_app, mcp
 from app.services.errors import AppError
 from app.simulator import Simulator
 
 # Uvicorn sets up only its own logs. Without this, ours below WARNING would be lost.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
+# They log a line for every request, and the chat makes several for each message.
+for name in ("httpx2", "mcp.client"):
+    logging.getLogger(name).setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -29,8 +32,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(web.router)
 app.include_router(me.router)
 app.include_router(shop.router)
+app.include_router(chat.router)
+pages.add_pages(app)
 # Last, because a mount at "/" takes every request that no route above it matched.
 app.mount("/", http_app())
 

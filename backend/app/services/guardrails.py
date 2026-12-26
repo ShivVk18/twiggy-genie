@@ -4,7 +4,7 @@ There is no way to switch them off: no flag, no admin mode, no "I accept the ris
 """
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from app.models import Dish, User
@@ -61,6 +61,17 @@ def require_allowed(user: User, dish: Dish, where: str) -> None:
     """Stop here when the dish is blocked."""
     verdict = check_dish(user, dish)
     if not verdict.allowed:
+        log_blocks(user, where, [(dish, verdict)])
+        raise AppError(verdict.code, f"{dish.name} ({dish.id}): {verdict.message}")
+
+
+def require_without(user: User, dish: Dish, allergens: Collection[str], where: str) -> None:
+    """Allergens to avoid just this once, on top of the profile. It can only refuse more."""
+    found = [allergen for allergen in dish.allergens if allergen in allergens]
+    if found:
+        verdict = _blocked(
+            "ALLERGEN_BLOCKED", f"Contains {' and '.join(found)}, which you asked to avoid"
+        )
         log_blocks(user, where, [(dish, verdict)])
         raise AppError(verdict.code, f"{dish.name} ({dish.id}): {verdict.message}")
 

@@ -18,15 +18,19 @@ from starlette.applications import Starlette
 from app.config import get_settings
 from app.mcp.auth import TokenChecker, signed_in
 from app.mcp.schemas import (
+    AllergiesResult,
     CartResult,
+    HistoryResult,
     MenuResult,
     OrderResult,
+    PastOrderResult,
     PlaceOrderResult,
     PreviewResult,
     SearchResult,
+    UsualDishResult,
 )
 from app.schemas import Allergens, Id, OrderDetail, PlacedOut
-from app.services import cart, orders, search
+from app.services import cart, orders, profile, search
 from app.services.cart import MAX_QUANTITY
 from app.services.profile import ALLERGENS
 
@@ -78,7 +82,11 @@ def tool(title: str, annotations: ToolAnnotations) -> Callable[[Callable], Calla
 def search_restaurants(
     query: Annotated[
         str | None,
-        Field(max_length=100, description="Words from a dish, cuisine or restaurant name"),
+        Field(
+            max_length=100,
+            description="Words from a dish, cuisine or restaurant name. For taste, price or time "
+            "use the other filters",
+        ),
     ] = None,
     cuisine: Annotated[str | None, Field(max_length=100, description="Such as Chinese")] = None,
     veg_only: Annotated[bool, Field(description="Only vegetarian dishes")] = False,
@@ -105,7 +113,8 @@ def search_restaurants(
 ) -> SearchResult:
     """Find dishes that open restaurants in the user's city can deliver. Start here.
 
-    Every filter is optional. Dishes the user's diet or allergies rule out are left out and counted.
+    The city is already set and is not an input. Every filter is optional. Dishes the user's diet
+    or allergies rule out are left out and counted.
     """
     with signed_in() as (session, user):
         filters = search.Filters(
@@ -149,13 +158,19 @@ def add_to_cart(
     quantity: Annotated[
         int, Field(ge=1, le=MAX_QUANTITY, description="How many to add to those already there")
     ] = 1,
+    exclude_allergens: Annotated[
+        Allergens | None,
+        Field(description="Refuse the dish if it has one of these, besides the user's allergies"),
+    ] = None,
 ) -> CartResult:
     """Add a dish to the cart. Get its id from search_restaurants or get_menu first.
 
     A cart holds dishes from one restaurant. To change a quantity, use update_cart_item.
     """
     with signed_in() as (session, user):
-        return CartResult.model_validate(cart.add_item(session, user, dish_id, quantity))
+        return CartResult.model_validate(
+            cart.add_item(session, user, dish_id, quantity, exclude_allergens or [])
+        )
 
 
 @tool("View cart", READS)
@@ -248,6 +263,34 @@ def track_order(
         if order_id is None:
             return order_result(orders.latest_order(session, user))
         return order_result(orders.get_order(session, user, order_id))
+
+
+@tool("Get past orders", READS)
+def get_order_history() -> HistoryResult:
+    """Get past delivered orders and the user's usual dishes. Use it for "my usual" or "last time".
+
+    Suggest a usual dish only if can_order is true. Then add it to the cart and preview as always.
+    """
+    with signed_in() as (session, user):
+        history = orders.order_history(session, user)
+    return HistoryResult(
+        orders=[
+            PastOrderResult(order_id=order.id, **order.model_dump(exclude={"id"}))
+            for order in history.orders
+        ],
+        usual=[UsualDishResult.model_validate(dish) for dish in history.usual],
+    )
+
+
+@tool("Save allergies", ADDS)
+def save_allergies(
+    allergens: Annotated[
+        Allergens, Field(min_length=1, description=f"Any of: {', '.join(ALLERGENS)}")
+    ],
+) -> AllergiesResult:
+    """Add allergies to the user's profile. Only when the user asks. It cannot remove any."""
+    with signed_in() as (session, user):
+        return AllergiesResult(allergens=profile.add_allergies(session, user, allergens))
 
 
 @tool("Cancel an order", ACTS)

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections.abc import Collection
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, delete, select
@@ -11,7 +12,7 @@ from app.models import Cart, CartItem, Dish, Restaurant, User
 from app.schemas import CartLine, CartOut, RestaurantBrief
 from app.services.errors import AppError
 from app.services.geo import eta_minutes, is_taking_orders, require_city
-from app.services.guardrails import require_allowed
+from app.services.guardrails import require_allowed, require_without
 
 MAX_QUANTITY = 50
 
@@ -92,6 +93,8 @@ def cart_out(user: User, lines: list[Line]) -> CartOut:
                 price=dish.price,
                 quantity=item.quantity,
                 line_total=dish.price * item.quantity,
+                allergens=dish.allergens,
+                veg_type=dish.veg_type,
             )
             for item, dish, _ in lines
         ],
@@ -106,7 +109,14 @@ def get_cart(session: Session, user: User) -> CartOut:
     return cart_out(user, read_lines(session, user))
 
 
-def add_item(session: Session, user: User, dish_id: str, quantity: int = 1) -> CartOut:
+def add_item(
+    session: Session,
+    user: User,
+    dish_id: str,
+    quantity: int = 1,
+    exclude_allergens: Collection[str] = (),
+) -> CartOut:
+    """exclude_allergens adds to the user's own allergies for this call. It never replaces them."""
     check_quantity(quantity)
     with transaction(session):
         lock_cart(session, user)
@@ -120,6 +130,7 @@ def add_item(session: Session, user: User, dish_id: str, quantity: int = 1) -> C
             raise AppError("DISH_NOT_FOUND", f"There is no dish {dish_id}")
         dish, restaurant = found
         check_can_order(user, dish, restaurant, "add")
+        require_without(user, dish, exclude_allergens, "add")
 
         lines = read_lines(session, user)
         if lines and lines[0][2].id != restaurant.id:

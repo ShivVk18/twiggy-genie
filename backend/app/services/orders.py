@@ -2,22 +2,36 @@
 
 import secrets
 from datetime import datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from sqlmodel import Session, col, select, update
 
 from app.config import get_settings
 from app.db import transaction
-from app.models import Confirmation, Order, OrderEvent, OrderItem, Restaurant, User, utcnow
+from app.models import (
+    Confirmation,
+    Dish,
+    Order,
+    OrderEvent,
+    OrderItem,
+    Restaurant,
+    User,
+    utcnow,
+)
 from app.schemas import (
+    HistoryOut,
     OrderDetail,
     OrderEventOut,
     OrderLine,
     OrderOut,
+    PastItem,
+    PastOrder,
     PlacedOut,
     PreviewOut,
     RestaurantBrief,
     SecondConfirmationOut,
+    UsualDish,
 )
 from app.services.cart import (
     cart_hash,
@@ -42,6 +56,7 @@ MOVES: dict[str, tuple[str, ...]] = {
     "DELIVERED": (),
     "CANCELLED": (),
 }
+FINAL = {status for status, moves in MOVES.items() if not moves}
 
 
 def _next_status(status: str) -> str | None:
@@ -107,6 +122,22 @@ def preview_order(session: Session, user: User) -> PreviewOut:
             over_budget_by=over_budget_by,
             **cart_out(user, lines).model_dump(),
         )
+
+
+def bill_state(
+    session: Session, user: User, confirmation_id: str
+) -> Literal["open", "changed", "expired"]:
+    """Would a yes still place the order that this confirmation is for?"""
+    confirmation = session.get(Confirmation, confirmation_id)
+    if (
+        confirmation is None
+        or confirmation.user_id != user.id
+        or confirmation.used_at is not None
+        or confirmation.expires_at <= utcnow()
+    ):
+        return "expired"
+    same = cart_hash(user, read_lines(session, user)) == confirmation.cart_hash
+    return "open" if same else "changed"
 
 
 def place_order(
@@ -234,6 +265,54 @@ def latest_order(session: Session, user: User) -> OrderDetail:
     if not orders:
         raise AppError("NO_ORDERS", "You have not ordered anything yet")
     return get_order(session, user, orders[0].id)
+
+
+def order_history(session: Session, user: User) -> HistoryOut:
+    """The latest delivered orders, and the dishes ordered most often, the first being the usual."""
+    rows = session.exec(
+        select(OrderItem, Order, Dish, Restaurant)
+        .join(Order, col(OrderItem.order_id) == Order.id)
+        .join(Dish, col(OrderItem.dish_id) == Dish.id)
+        .join(Restaurant, col(Order.restaurant_id) == Restaurant.id)
+        .where(Order.user_id == user.id, Order.status == "DELIVERED")
+        .order_by(col(Order.created_at).desc(), OrderItem.dish_id)
+        .execution_options(populate_existing=True)
+    ).all()
+    past: dict[UUID, PastOrder] = {}
+    usual: dict[str, UsualDish] = {}
+    for item, order, dish, restaurant in rows:
+        brief = RestaurantBrief(id=restaurant.id, name=restaurant.name)
+        if order.id not in past:
+            past[order.id] = PastOrder(
+                id=order.id,
+                restaurant=brief,
+                total=order.total,
+                created_at=order.created_at,
+                items=[],
+            )
+        past[order.id].items.append(
+            PastItem(dish_id=item.dish_id, name=item.name, quantity=item.quantity)
+        )
+        if dish.id not in usual:
+            problem = None
+            try:
+                check_can_order(user, dish, restaurant, "history")
+            except AppError as error:
+                problem = error.message
+            usual[dish.id] = UsualDish(
+                dish_id=dish.id,
+                name=dish.name,
+                restaurant=brief,
+                times_ordered=0,
+                last_quantity=item.quantity,
+                price=dish.price,
+                can_order=problem is None,
+                problem=problem,
+            )
+        usual[dish.id].times_ordered += 1
+    # Sorting keeps the order of equals, so of two dishes ordered as often, the later one wins.
+    most = sorted(usual.values(), key=lambda dish: -dish.times_ordered)
+    return HistoryOut(orders=list(past.values())[:5], usual=most[:3])
 
 
 def cancel_order(session: Session, user: User, order_id: UUID) -> OrderDetail:

@@ -1,7 +1,9 @@
 from fastapi import APIRouter, HTTPException, Request
+from sqlmodel import Session
 
-from app.api.deps import CurrentUser, RawToken, SessionDep
+from app.api.deps import CurrentUser, RawToken, SessionDep, client_ip
 from app.api.me import me_out
+from app.models import User
 from app.schemas import EvalTokenIn, LoginIn, SignupIn, SignupOut, TokenOut
 from app.services import auth
 from app.services.login_limit import WINDOW, TooManyLogins
@@ -9,22 +11,16 @@ from app.services.login_limit import WINDOW, TooManyLogins
 router = APIRouter(prefix="/api")
 
 
-@router.post("/auth/signup", status_code=201)
-def signup(body: SignupIn, session: SessionDep) -> SignupOut:
+def checked_signup(session: Session, body: SignupIn) -> tuple[str, User]:
     try:
-        token, user = auth.sign_up(
-            session, body.email, body.password, body.name, body.sent_profile()
-        )
+        return auth.sign_up(session, body.email, body.password, body.name, body.sent_profile())
     except auth.EmailTaken:
         raise HTTPException(409, "This email already has an account") from None
-    return SignupOut(token=token, user=me_out(user))
 
 
-@router.post("/auth/login")
-def login(body: LoginIn, request: Request, session: SessionDep) -> TokenOut:
-    ip = request.client.host if request.client else "unknown"
+def checked_login(session: Session, body: LoginIn, ip: str) -> str:
     try:
-        return TokenOut(token=auth.log_in(session, body.email, body.password, ip))
+        return auth.log_in(session, body.email, body.password, ip)
     except auth.BadLogin:
         raise HTTPException(401, "Wrong email or password") from None
     except TooManyLogins:
@@ -33,6 +29,17 @@ def login(body: LoginIn, request: Request, session: SessionDep) -> TokenOut:
             "Too many failed logins. Try again later",
             headers={"Retry-After": str(int(WINDOW.total_seconds()))},
         ) from None
+
+
+@router.post("/auth/signup", status_code=201)
+def signup(body: SignupIn, session: SessionDep) -> SignupOut:
+    token, user = checked_signup(session, body)
+    return SignupOut(token=token, user=me_out(user))
+
+
+@router.post("/auth/login")
+def login(body: LoginIn, request: Request, session: SessionDep) -> TokenOut:
+    return TokenOut(token=checked_login(session, body, client_ip(request)))
 
 
 @router.post("/auth/logout", status_code=204)

@@ -20,7 +20,7 @@ export function Opening({ onAsk }: { onAsk(text: string): void }) {
             className="flex w-full max-w-xl flex-col gap-3 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault()
-              onAsk(text.trim() || EXAMPLE)
+              onAsk(text.trim())
             }}
           >
             <Input name="request" autoComplete="off" maxLength={200} aria-label="What would you like to eat?" value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} />

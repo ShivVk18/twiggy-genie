@@ -24,6 +24,9 @@ FILLER = {"a", "an", "and", "the", "some", "with", "food", "dish", "dishes", "re
 }
 
 
+SPICY = 3  # and above, out of 5
+
+
 class Filters(BaseModel):
     """Every filter is optional."""
 
@@ -95,8 +98,18 @@ def dish_out(user: User, restaurant: Restaurant, dish: Dish) -> DishOut:
     )
 
 
+def _spicy_is_a_level(filters: Filters) -> Filters:
+    """No dish has "spicy" in its name, so as a search word it would find nothing."""
+    words = (filters.query or "").split()
+    rest = [word for word in words if word.lower().strip(".,!") != "spicy"]
+    if len(rest) == len(words):
+        return filters
+    min_spice = SPICY if filters.min_spice is None else filters.min_spice
+    return filters.model_copy(update={"query": " ".join(rest), "min_spice": min_spice})
+
+
 def search(session: Session, user: User, filters: Filters) -> SearchOut:
-    f = filters
+    f = _spicy_is_a_level(filters)
     city = require_city(user)
     # One query for everything. A city has a few hundred dishes, so the rest is quick in Python.
     statement = (

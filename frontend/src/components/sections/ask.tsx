@@ -32,7 +32,7 @@ function explain(r: Request) {
   return `Nothing on the sample menu fits ${bits.join(', ') || 'that'}.${r.allergies.length ? ` I kept ${r.allergies.join(' and ')} out, and I won’t relax that.` : ''} Try a higher budget or more time.`
 }
 
-export function Ask({ request }: { request: { text: string; n: number } | null }) {
+export function Ask() {
   const [msgs, setMsgs] = useState<Msg[]>([
     { who: 'genie', text: 'Tell me what you feel like. Budget, time, spice, diet, allergies: English or Hinglish, all in one go.' },
   ])
@@ -83,13 +83,6 @@ export function Ask({ request }: { request: { text: string; n: number } | null }
     setBusy(false)
   }, [])
 
-  const handled = useRef(0)
-  useEffect(() => {
-    if (!request || request.n === handled.current) return
-    handled.current = request.n
-    pending.current = null
-    void send(request.text)
-  }, [request, send])
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })
   }, [msgs])

@@ -1,15 +1,12 @@
 """The MCP server, through the real MCP client and a real HTTP server."""
 
 import logging
-import threading
-import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import anyio
 import httpx2
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel
@@ -20,7 +17,7 @@ from app.mcp.errors import NEXT_STEP
 from app.mcp.server import TOOLS
 from app.models import ApiToken, Confirmation, Dish, Order, Restaurant, utcnow
 from app.services.errors import STATUS
-from tests.helpers import Shopper, ids_in, startable_app
+from tests.helpers import Shopper, ids_in
 from tests.test_guardrails import INJECTED, dish_with, models_in, pieces
 
 REQUIRED = {
@@ -34,23 +31,6 @@ REQUIRED = {
     "cancel_order",
 }
 LIST_TOOLS = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-
-
-@pytest.fixture(scope="module")
-def url(migrated):
-    config = uvicorn.Config(startable_app(), port=0, log_config=None)
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started:
-        assert thread.is_alive() and time.monotonic() < deadline, "the server did not start"
-        time.sleep(0.02)
-    port = server.servers[0].sockets[0].getsockname()[1]
-    yield f"http://localhost:{port}/mcp"
-    server.should_exit = True
-    thread.join(15)
-    assert not thread.is_alive()
 
 
 @pytest.fixture
@@ -112,7 +92,9 @@ def orders_in(session):
 async def test_tool_list(url, shopper):
     async with connect(url, shopper.token) as agent:
         tools = {tool.name: tool for tool in (await agent.client.list_tools()).tools}
-    assert set(tools) == REQUIRED | {"update_cart_item", "clear_cart"}
+    assert set(tools) == REQUIRED | {
+        *("update_cart_item", "clear_cart", "get_order_history", "save_allergies")
+    }
     for tool in tools.values():
         assert tool.description and tool.title
         assert tool.input_schema["type"] == "object"
@@ -132,7 +114,9 @@ async def test_tool_list(url, shopper):
     }
     assert not tools["search_restaurants"].input_schema.get("required")
     reads = {name for name, tool in tools.items() if tool.annotations.read_only_hint}
-    assert reads == {"search_restaurants", "get_menu", "view_cart", "track_order"}
+    assert reads == {
+        *("search_restaurants", "get_menu", "view_cart", "track_order", "get_order_history")
+    }
     for name in ("place_order", "cancel_order"):
         assert tools[name].annotations.destructive_hint is True
 
@@ -217,6 +201,10 @@ def test_the_mount_does_not_hide_the_api(url, shopper):
     assert httpx2.get(f"{base}/health").json() == {"status": "ok"}
     assert httpx2.get(f"{base}/api/cart", headers=shopper.headers).status_code == 200
     assert httpx2.get(f"{base}/docs").status_code == 200
+    schema = httpx2.get(f"{base}/openapi.json")  # what /docs shows
+    assert schema.status_code == 200
+    chat = schema.json()["paths"]["/api/chat"]["post"]["responses"]["200"]
+    assert "text/event-stream" in chat["content"]
     assert httpx2.get(f"{base}/nothing-here").status_code == 404
 
 
@@ -386,6 +374,46 @@ async def test_two_users_at_the_same_time_stay_apart(url, client, session):
         await one.fails("track_order", "ORDER_NOT_FOUND", order_id=theirs)
         await one.fails("cancel_order", "ORDER_NOT_FOUND", order_id=theirs)
         assert (await two.ok("track_order"))["status"] != "CANCELLED"
+
+
+@pytest.mark.anyio
+async def test_order_history_finds_the_usual(url, shopper, session):
+    first, second = ids_in(session, Dish, restaurant_id="R001", veg_type="veg")[:2]
+    async with connect(url, shopper.token) as agent:
+        assert await agent.ok("get_order_history") == {"orders": [], "usual": []}
+        for dish, quantity in ((first, 1), (first, 2), (second, 1)):
+            await agent.ok("add_to_cart", dish_id=dish, quantity=quantity)
+            await agent.ok("place_order", confirmation_id=await agent.preview())
+        assert (await agent.ok("get_order_history"))["orders"] == []  # none delivered yet
+        session.exec(update(Order).values(status="DELIVERED", next_step_at=None))
+        session.commit()
+
+        history = await agent.ok("get_order_history")
+        assert len(history["orders"]) == 3
+        assert history["orders"][0]["items"][0]["dish_id"] == second
+        usual = history["usual"][0]
+        assert (usual["dish_id"], usual["times_ordered"], usual["last_quantity"]) == (first, 2, 2)
+        assert usual["can_order"] is True
+
+        session.get(Dish, first).allergens = ["soy"]
+        session.commit()
+        saved = await agent.ok("save_allergies", allergens=["soya"])
+        assert saved["allergens"] == ["soy"]
+        assert (await agent.ok("save_allergies", allergens=["egg"]))["allergens"] == ["soy", "egg"]
+        usual = (await agent.ok("get_order_history"))["usual"][0]
+        assert usual["can_order"] is False and "soy" in usual["problem"]
+
+
+@pytest.mark.anyio
+async def test_add_to_cart_can_avoid_more_but_never_less(url, client, session):
+    dish = dish_with(session, "dairy").id
+    async with connect(url, Shopper(client, session).token) as agent:
+        await agent.fails(
+            "add_to_cart", "ALLERGEN_BLOCKED", dish_id=dish, exclude_allergens=["milk"]
+        )
+        await agent.ok("add_to_cart", dish_id=dish, exclude_allergens=["shellfish"])
+    async with connect(url, Shopper(client, session, allergens=["dairy"]).token) as agent:
+        await agent.fails("add_to_cart", "ALLERGEN_BLOCKED", dish_id=dish, exclude_allergens=[])
 
 
 # --- errors ---
