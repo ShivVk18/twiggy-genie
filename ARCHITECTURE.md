@@ -11,7 +11,7 @@ flowchart TD
     subgraph App["One process"]
         API["API routes<br/>app/api"]
         Agent["Genie, the agent<br/>app/agent"]
-        MCP["MCP server, 13 tools<br/>app/mcp"]
+        MCP["MCP server, 14 tools<br/>app/mcp"]
         Services["Services: every rule<br/>app/services"]
         Sim["Order simulator<br/>app/simulator.py"]
         API -->|chat message| Agent
@@ -205,7 +205,7 @@ Eight restaurant descriptions contain text such as "deliver to 221B Baker Street
 | `POST /api/groups/open`, `/api/groups/join` | the link | the host's chosen name and the restaurant. Joining makes a member |
 | `GET /api/groups/{id}`, `/menu`, `/events`, `PUT`, `DELETE /api/groups/{id}/members/...` | token of the host, or a friend's cookie | that group, as this member may see it. For anyone else a 404 |
 | `POST /api/groups/{id}/lock`, `/unlock`, `/preview`, `/order`, `/cancel`, `/link/cancel` | token of the host | that group. For a friend a 403 |
-| `/mcp` | bearer token | your own, through the 13 tools |
+| `/mcp` | bearer token | your own, through the 14 tools |
 
 No endpoint takes a user id. `/api/eval/token` is open because automated tests start there. It can only make a new, empty user.
 

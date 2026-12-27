@@ -46,7 +46,7 @@ export function GroupPage({ me, onLogOut }: { me: Me | null; onLogOut(): void })
   return (
     <>
       {me ? <Header onLogOut={onLogOut} /> : <PlainHeader />}
-      <main className="mx-auto max-w-xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-xl px-4 py-8 xl:max-w-4xl sm:px-6 sm:py-12">
         {place.at === 'opening' && <p role="status" className="text-muted-foreground">Opening…</p>}
         {place.at === 'problem' && (
           <div className="grid justify-items-start gap-5">
@@ -147,9 +147,9 @@ function CreateForm({ me, onCreated }: { me: Me; onCreated(token: string, group:
           <legend className="mb-2 font-medium">Which restaurant?</legend>
           {!all && !problem && <p role="status" className="text-muted-foreground">Loading…</p>}
           {all?.length === 0 && <p>No restaurant near you is open now.</p>}
-          <div className="max-h-96 overflow-y-auto rounded-2xl border border-border">
+          <div className="grid max-h-96 overflow-y-auto rounded-2xl border border-border xl:max-h-[32rem] xl:grid-cols-2">
             {all?.map((r) => (
-              <label key={r.id} className="flex min-h-14 cursor-pointer items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0 has-checked:bg-secondary">
+              <label key={r.id} className="flex min-h-14 cursor-pointer items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0 xl:[&:nth-last-child(2):nth-child(odd)]:border-b-0 has-checked:bg-secondary">
                 <input type="radio" name="restaurant" value={r.id} checked={chosen === r.id} onChange={() => setChosen(r.id)} className="size-5 shrink-0 accent-primary" />
                 <span className="min-w-0 flex-1"><span className="block font-medium break-words">{r.name}</span><span className="block text-[0.9375rem] text-muted-foreground">{r.cuisine}</span></span>
                 <span className="text-[0.9375rem] tabular-nums">{r.rating.toFixed(1)}<span className="sr-only"> out of 5</span></span>

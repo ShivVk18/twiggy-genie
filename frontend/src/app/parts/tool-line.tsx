@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import {
   Ban, CalendarClock, ChevronDown, CircleAlert, History, LoaderCircle, PackageCheck, PackageX, ReceiptText, Search,
-  ShieldCheck, ShoppingBag, Truck, UtensilsCrossed, Wrench, type LucideIcon,
+  ShieldCheck, ShoppingBag, Store, Truck, UtensilsCrossed, Wrench, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { seconds } from '../format'
@@ -9,6 +9,7 @@ import type { ToolPart } from '../turns'
 
 const ICONS: Record<string, LucideIcon> = {
   search_restaurants: Search,
+  list_restaurants: Store,
   get_menu: UtensilsCrossed,
   add_to_cart: ShoppingBag,
   view_cart: ShoppingBag,

@@ -58,6 +58,7 @@ curl $B/orders/ORDER_ID/new-time -H "$A" -H "$J" -d '{"deliver_at": "Sunday 1 pm
 | Tool | Input |
 | --- | --- |
 | `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `jain_only`, `max_price`, `min_rating`, `max_eta`, `min_spice`, `max_spice`, `exclude_allergens`, `limit` |
+| `list_restaurants` | `cuisine` (optional) |
 | `get_menu` | `restaurant_id` |
 | `add_to_cart` | `dish_id`, `quantity` (1 if left out), `exclude_allergens` (optional) |
 | `view_cart` | none |

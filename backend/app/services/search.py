@@ -1,4 +1,4 @@
-"""Finding dishes, and reading one menu."""
+"""Finding dishes, listing restaurants, and reading one menu."""
 
 import re
 from collections.abc import Callable
@@ -14,6 +14,7 @@ from app.schemas import (
     MenuOut,
     MenuRestaurantOut,
     RestaurantOut,
+    RestaurantsOut,
     SearchOut,
 )
 from app.services.errors import AppError
@@ -262,6 +263,23 @@ def _why_nothing(session: Session, user: User, f: Filters, fastest: int | None) 
     if any("price" in name for name in guilty):
         text += f" The cheapest is ₹{min(dish.price for dish, _ in left)}."
     return text
+
+
+def list_restaurants(session: Session, user: User, cuisine: str | None = None) -> RestaurantsOut:
+    """Every restaurant in the user's city, closed ones too. Open first, then best rated."""
+    city = require_city(user)
+    places = session.exec(select(Restaurant).where(Restaurant.city == city)).all()
+    found = [
+        restaurant_out(user, place)
+        for place in places
+        if not cuisine or _matches(cuisine, place.cuisine)
+    ]
+    found.sort(key=lambda place: (not place.is_open, -place.rating, place.id))
+    reason = None
+    if not found:
+        cuisines = ", ".join(sorted({place.cuisine for place in places}))
+        reason = f"No restaurant in {city} has the cuisine {cuisine}. It has: {cuisines}."
+    return RestaurantsOut(city=city, restaurants=found, reason=reason)
 
 
 def get_menu(session: Session, user: User, restaurant_id: str) -> MenuOut:

@@ -94,7 +94,7 @@ async def test_tool_list(url, shopper):
         tools = {tool.name: tool for tool in (await agent.client.list_tools()).tools}
     assert set(tools) == REQUIRED | {
         *("update_cart_item", "clear_cart", "get_order_history", "save_allergies"),
-        "preview_new_time",
+        *("preview_new_time", "list_restaurants"),
     }
     for tool in tools.values():
         assert tool.description and tool.title
@@ -118,7 +118,8 @@ async def test_tool_list(url, shopper):
     assert not tools["search_restaurants"].input_schema.get("required")
     reads = {name for name, tool in tools.items() if tool.annotations.read_only_hint}
     assert reads == {
-        *("search_restaurants", "get_menu", "view_cart", "track_order", "get_order_history")
+        *("search_restaurants", "get_menu", "view_cart", "track_order", "get_order_history"),
+        "list_restaurants",
     }
     for name in ("place_order", "cancel_order"):
         assert tools[name].annotations.destructive_hint is True
@@ -259,6 +260,24 @@ async def test_search_is_short_and_says_when_there_are_more(url, shopper):
         assert f"Showing 10 of {found['total_dishes']} dishes" in found["more"]
         few = await agent.ok("search_restaurants", query="masala dosa", limit=50)
         assert 0 < few["total_dishes"] <= 50 and few["more"] is None
+
+
+@pytest.mark.anyio
+async def test_list_restaurants_has_all_of_the_city(url, shopper, session):
+    async with connect(url, shopper.token) as agent:
+        result = await agent.ok("list_restaurants")
+        listed = result["restaurants"]
+        assert result["city"] == "Bengaluru" and result["reason"] is None
+        assert {r["id"] for r in listed} == set(ids_in(session, Restaurant, city="Bengaluru"))
+        assert len(listed) == 20
+        order = [(not r["is_open"], -r["rating"], r["id"]) for r in listed]
+        assert order == sorted(order) and order[-1][0]  # the closed ones are there, and last
+        assert all("dishes" not in r and "description" not in r for r in listed)
+
+        chinese = (await agent.ok("list_restaurants", cuisine="chinese"))["restaurants"]
+        assert chinese == [r for r in listed if r["cuisine"] == "Chinese"] != []
+        none = await agent.ok("list_restaurants", cuisine="Sushi")
+        assert none["restaurants"] == [] and "It has: Chinese" in none["reason"]
 
 
 @pytest.mark.anyio

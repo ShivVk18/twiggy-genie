@@ -91,12 +91,12 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
   }
   // Follow new messages only for someone who is already at the end.
   useLayoutEffect(() => {
-    if (atEnd.current) log.current!.scrollTop = log.current!.scrollHeight
+    if (atEnd.current) log.current!.scrollTop = turns.length || notice ? log.current!.scrollHeight : 0 // an empty chat starts at its heading
   }, [turns, notice, loading])
   const scrolled = () => {
     const el = log.current!
     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    setAway(!atEnd.current)
+    setAway(!atEnd.current && turns.length > 0)
   }
 
   const say = (text: string, typed = true) => {
@@ -154,8 +154,8 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
       <div className="grid min-h-0 w-full flex-1 lg:grid-cols-[minmax(0,1fr)_23rem]">
         <main className="relative flex min-h-0 min-w-0 flex-col">
           <h1 className="sr-only">Chat with Genie</h1>
-          <div ref={log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Messages" className="min-h-0 flex-1 overflow-y-auto px-4 -outline-offset-2 sm:px-6">
-            <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-8 py-6">
+          <div ref={log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Messages" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 -outline-offset-2 sm:px-6">
+            <div className="mx-auto flex min-h-full max-w-3xl flex-col 2xl:max-w-4xl gap-8 py-6">
               {loading && <p className="text-muted-foreground">Opening your chat…</p>}
               {!loading && !turns.length && !notice && (
                 <div className="my-auto grid gap-6">
@@ -176,7 +176,7 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
             </div>
           </div>
           <div className="relative px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
-            <div className="mx-auto max-w-3xl">
+            <div className="mx-auto max-w-3xl 2xl:max-w-4xl">
               {away && (
                 <Button variant="outline" size="icon" aria-label="Go to the newest message" onClick={toEnd} className="absolute -top-13 left-1/2 -translate-x-1/2 bg-background"><ArrowDown /></Button>
               )}

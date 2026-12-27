@@ -48,7 +48,7 @@ function ProfileForm({ me, button, onSaved }: { me: Me; button: string; onSaved(
 
 export function SetupPage({ me, onSaved }: { me: Me; onSaved(me: Me): void }) {
   return (
-    <main className="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-16">
+    <main className="mx-auto max-w-xl px-4 xl:max-w-3xl py-10 sm:px-6 sm:py-16">
       <h1 className="text-4xl leading-[1.05] sm:text-5xl">What should Genie know?</h1>
       <p className="mt-3 mb-8 text-lg text-muted-foreground">He keeps to this for every order. You can change it later.</p>
       <ProfileForm me={me} button="Save and start" onSaved={onSaved} />
@@ -60,7 +60,7 @@ export function ProfilePage({ me, onSaved, onLogOut }: { me: Me; onSaved(me: Me)
   return (
     <>
       <Header onLogOut={onLogOut} />
-      <main className="mx-auto max-w-xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-xl px-4 xl:max-w-3xl py-8 sm:px-6 sm:py-12">
         <h1 className="text-4xl leading-[1.05] sm:text-5xl">Your profile</h1>
         <p className="mt-3 mb-8 break-words text-muted-foreground">{me.is_guest ? 'You are trying Genie as a guest, for up to 7 days.' : `${me.name}, ${me.email}`}</p>
         <ProfileForm me={me} button="Save changes" onSaved={onSaved} />

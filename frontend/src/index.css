@@ -70,7 +70,8 @@
 @layer base {
   * { border-color: var(--border); }
   html, body { overflow-x: clip; }
-  html { background: var(--espresso); -webkit-text-size-adjust: 100%; }
+  /* All sizes are in rem, so past a laptop the whole page grows with the screen, if there is height for it too. */
+  html { background: var(--espresso); -webkit-text-size-adjust: 100%; font-size: clamp(100%, 52% + min(0.536vw, 1vh), 137.5%); }
   body {
     margin: 0;
     font-family: var(--face);

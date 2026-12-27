@@ -22,7 +22,7 @@ export function CartPanel({ cart, problem, busy, setQuantity, onAskForBill }: Pr
       ) : (
         <>
           <p className="text-muted-foreground">From {cart.restaurant?.name}</p>
-          <ul className="mt-2 min-h-0 flex-1 overflow-y-auto">
+          <ul className="relative mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {cart.items.map((item) => (
               <li key={item.dish_id} data-dish={item.dish_id} className="border-b border-border py-3">
                 <div className="flex items-start gap-2.5">

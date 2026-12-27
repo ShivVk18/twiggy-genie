@@ -172,6 +172,12 @@ class SearchOut(BaseModel):
     reason: str | None  # why nothing was found
 
 
+class RestaurantsOut(BaseModel):
+    city: str
+    restaurants: list[RestaurantOut]  # closed ones too, with their dishes left empty
+    reason: str | None  # why nothing was found
+
+
 class MenuOut(BaseModel):
     restaurant: MenuRestaurantOut
 

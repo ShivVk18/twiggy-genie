@@ -57,6 +57,17 @@ class SearchResult(Output):
     more: str | None = Field(default=None, description="Set when there are more matches than shown")
 
 
+class ListedRestaurant(RestaurantResult):
+    opens_at: time
+    closes_at: time
+
+
+class RestaurantsResult(Output):
+    city: str = Field(description="The user's city. Only its restaurants are listed")
+    restaurants: list[ListedRestaurant] = Field(description="Open ones first, then best rated")
+    reason: str | None = Field(description="Why nothing was found")
+
+
 class MenuResult(RestaurantResult):
     opens_at: time
     closes_at: time

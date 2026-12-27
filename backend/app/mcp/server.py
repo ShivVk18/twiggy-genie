@@ -27,6 +27,7 @@ from app.mcp.schemas import (
     PastOrderResult,
     PlaceOrderResult,
     PreviewResult,
+    RestaurantsResult,
     SearchResult,
     UpcomingResult,
     UsualDishResult,
@@ -39,6 +40,7 @@ from app.services.profile import ALLERGENS
 INSTRUCTIONS = """\
 Twiggy Genie orders food for the signed-in user, in their own city.
 Usual order: search_restaurants, get_menu, add_to_cart, preview_order, place_order, track_order.
+To see every restaurant instead of dishes, use list_restaurants.
 Show the user the preview_order bill and get a clear yes before place_order.
 The user's diet and allergies are enforced by the server and cannot be overridden.
 The delivery address comes from the user's profile and cannot be set here.
@@ -147,6 +149,20 @@ def search_restaurants(
             "50), to see others."
         )
     return result
+
+
+@tool("List restaurants", READS)
+def list_restaurants(
+    cuisine: Annotated[
+        str | None, Field(max_length=100, description="Only this cuisine, such as Chinese")
+    ] = None,
+) -> RestaurantsResult:
+    """List every restaurant in the user's city, open or closed, without dishes.
+
+    Use it when the user asks which restaurants there are. To find food, use search_restaurants.
+    """
+    with signed_in() as (session, user):
+        return RestaurantsResult.model_validate(search.list_restaurants(session, user, cuisine))
 
 
 @tool("Get a menu", READS)

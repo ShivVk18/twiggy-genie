@@ -116,6 +116,14 @@ def _search_text(result: dict) -> str:
     return "\n".join(lines)
 
 
+def _restaurants_text(result: dict) -> str:
+    if not result["restaurants"]:
+        return result["reason"] or "Nothing found."
+    lines = [f"All {len(result['restaurants'])} that match in {result['city']}:"]
+    lines += [f"- {_restaurant_line(r)}: {r['rating']}★" for r in result["restaurants"]]
+    return "\n".join(lines)
+
+
 def _menu_text(result: dict, avoid: list[str]) -> str:
     fits = [d for d in result["dishes"] if d["allowed"] and not set(d["allergens"]) & set(avoid)]
     left_out = len(result["dishes"]) - len(fits)
@@ -208,6 +216,8 @@ def result_text(tool: str, result: dict, avoid: list[str]) -> str:
     match tool:
         case "search_restaurants":
             return _search_text(result)
+        case "list_restaurants":
+            return _restaurants_text(result)
         case "get_menu":
             return _menu_text(result, avoid)
         case "add_to_cart" | "view_cart" | "update_cart_item" | "clear_cart":
@@ -230,6 +240,7 @@ def result_text(tool: str, result: dict, avoid: list[str]) -> str:
 
 _DOING = {
     "search_restaurants": "Searching",
+    "list_restaurants": "Listing restaurants",
     "get_menu": "Reading the menu",
     "add_to_cart": "Adding to your cart",
     "view_cart": "Looking at your cart",
@@ -276,6 +287,9 @@ def end_summary(tool: str, arguments: dict, result: dict) -> str:
             found = result["total_dishes"]
             count = f"{found} dish{'' if found == 1 else 'es'} found" if found else "Nothing found"
             return f"Searched: {_filters(arguments)}. {count}."
+        case "list_restaurants":
+            count = len(result["restaurants"])
+            return f"Listed {count} restaurant{'' if count == 1 else 's'} in {result['city']}."
         case "get_menu":
             return f"Read the menu of {result['name']}: {len(result['dishes'])} dishes."
         case "add_to_cart" | "view_cart" | "update_cart_item":

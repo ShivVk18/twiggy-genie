@@ -37,7 +37,7 @@ export function OrdersPage({ onLogOut }: { onLogOut(): void }) {
   return (
     <>
       <Header onLogOut={onLogOut} />
-      <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-2xl px-4 xl:max-w-4xl py-8 sm:px-6 sm:py-12">
         <h1 className="mb-6 text-4xl leading-[1.05] sm:text-5xl">Your orders</h1>
         {problem && <div role="alert" className="grid justify-items-start gap-3"><p>{problem}</p><Button variant="outline" onClick={load}>Try again</Button></div>}
         {!orders && !problem && <p role="status" className="text-muted-foreground">Loading…</p>}

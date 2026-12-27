@@ -34,7 +34,7 @@ export function ConnectGuide({ token }: { token: string }) {
                 <span aria-live="polite">{state === c.id ? 'Copied' : state === 'failed' ? 'Select and copy' : 'Copy'}</span>
               </Button>
             </div>
-            <pre tabIndex={0} aria-label={`Setup for ${c.name}`} className="mt-3 overflow-x-auto font-mono text-sm leading-relaxed"><code>{text}</code></pre>
+            <pre tabIndex={0} aria-label={`Setup for ${c.name}`} className="mt-3 font-mono text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap"><code>{text}</code></pre>
             {c.after && <p className="mt-3 text-[0.9375rem] text-muted-foreground">{c.after}</p>}
           </Tabs.Content>
         )

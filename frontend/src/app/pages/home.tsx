@@ -98,7 +98,7 @@ export function HomePage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
           <p role="status" className={said ? 'mb-3' : 'sr-only'}>{said}</p>
           {!found && <p className="text-muted-foreground">Loading…</p>}
           {found?.length === 0 && !problem && <p className="text-muted-foreground">Nothing here fits your diet and allergies right now.</p>}
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-2 min-[100rem]:grid-cols-3">
             {best(found ?? []).map((dish, i) => (
               <li key={dish.id} data-dish={dish.id} className={cn('flex min-h-44 flex-col rounded-3xl p-5', TINTS[i % TINTS.length])}>
                 <p className="flex items-center gap-2.5 text-[0.9375rem]">
@@ -125,7 +125,7 @@ export function HomePage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
           </a>
         </main>
 
-        <aside aria-label="You" className="on-sand flex min-w-0 flex-col gap-3 rounded-[2rem] bg-background p-4 lg:overflow-y-auto">
+        <aside aria-label="You" className="on-sand flex min-w-0 flex-col gap-3 rounded-[2rem] bg-background p-4 lg:max-h-[64rem] lg:overflow-y-auto">
           <div className="grid justify-items-center gap-2 pt-4 pb-2 text-center">
             <Genie mood="happy" className="w-18 rounded-full" />
             <p className="max-w-full truncate text-xl font-medium tracking-tight">{me.name}</p>

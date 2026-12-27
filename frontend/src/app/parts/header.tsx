@@ -31,7 +31,7 @@ export function Header(props: Props) {
 function Rail({ genie, children, onLogOut }: Props) {
   const here = location.pathname
   return (
-    <header data-rail className="on-sand fixed top-4 bottom-4 left-4 z-30 flex w-22 flex-col items-center gap-3 overflow-y-auto rounded-[2rem] bg-background py-5">
+    <header data-rail className="on-sand fixed top-4 bottom-4 left-4 z-30 flex max-h-[64rem] w-22 flex-col items-center gap-3 overflow-y-auto rounded-[2rem] bg-background py-5">
       <a href="/" aria-label="Twiggy Genie" title="Twiggy Genie" className="rounded-2xl">
         {genie ?? <img src="/favicon.svg" alt="" className="size-12" />}
       </a>

@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 import { indiaInput, sayInput } from '../format'
 import type { Preview } from '../types'
 
@@ -31,7 +32,7 @@ export function DeliveryTime({ preview, busy, onTime, onChoosing }: Props) {
   const max = preview && indiaInput(preview.schedule_until)
 
   return (
-    <div className="mt-4 grid gap-3 border-t border-border pt-4">
+    <div className={cn('grid gap-3', preview && 'mt-4 border-t border-border pt-4')}>
       <ToggleGroup type="single" variant="outline" aria-label="When to deliver" value={later ? 'later' : 'now'} disabled={busy} onValueChange={(v) => { if (v) choose(v === 'later', time) }}>
         <ToggleGroupItem value="now">Now</ToggleGroupItem>
         <ToggleGroupItem value="later">Schedule</ToggleGroupItem>
