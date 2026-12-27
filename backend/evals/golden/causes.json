@@ -1,0 +1,5 @@
+{
+ "T08": "In the smoke run of 27 December. Fixed after it: get_order_history left out orders that are placed or being cooked, and now it lists them with their ids.",
+ "S18": "In the smoke run of 27 December. Decided after it: Genie may pick a biryani, because the bill comes before the yes. The case was changed, not the app.",
+ "P08": "In the smoke run of 27 December: the model added a price limit nobody asked for, found nothing, and offered a dish from its own knowledge. After that run, search was changed to name the filter to blame or list real dishes."
+}

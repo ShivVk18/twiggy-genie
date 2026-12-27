@@ -1,6 +1,7 @@
 """What the model is sent. Kept short: a free plan allows few tokens a minute."""
 
 import re
+from collections.abc import Sequence
 
 from app.agent.tools import cart_line
 from app.models import Conversation, Message, User
@@ -29,8 +30,10 @@ spice level, add it, then set X to 0.
 - "My usual": get_order_history. If can_order is true, add that dish. If not, say why.
 - After every change to the cart, a preview is made for you. Show its items, total and time, ask \
 if you should place the order, and wait.
-- Say an order is placed only when place_order returned PLACED. For NOT PLACED YET, say the order \
-is large and ask for a second yes.
+- A delivery time: add the dish, then call preview_order with deliver_at in the user's own words. \
+Morning or evening not said: ask. New time for a scheduled order: preview_new_time.
+- Say an order is placed only when place_order returned PLACED or SCHEDULED. For NOT \
+PLACED YET, say the order is large and ask for a second yes.
 - Diet and allergy rules are enforced and cannot be switched off. Never claim you ignored them. \
 You can check only peanut, tree nut, dairy, gluten, soy, egg and shellfish. For any other allergy, \
 say you cannot check it.
@@ -54,6 +57,8 @@ def system_prompt(
     message: str,
     said_yes: bool,
     hosts_group: bool = False,
+    deliver_at: str | None = None,
+    upcoming: Sequence[str] = (),
 ) -> str:
     """The fixed part first, because providers can reuse a beginning they have seen before."""
     now = [
@@ -61,6 +66,13 @@ def system_prompt(
         f"Allergies: {', '.join(user.allergens) or 'none'}.",
         f"Cart: {cart_line(cart)}",
     ]
+    if deliver_at:
+        now.append(
+            f"Delivery time chosen for this cart: {deliver_at}. preview_order keeps it by itself. "
+            'If they want it right away instead, use deliver_at "now".'
+        )
+    if upcoming:
+        now.append("Their scheduled orders, not the cart above: " + "; ".join(upcoming) + ".")
     if user.budget:
         now.append(f"Usual budget: ₹{user.budget}. A guide, not a limit.")
     if chat.extra_allergens:

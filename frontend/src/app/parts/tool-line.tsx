@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import {
-  Ban, ChevronDown, CircleAlert, History, LoaderCircle, PackageCheck, PackageX, ReceiptText, Search,
+  Ban, CalendarClock, ChevronDown, CircleAlert, History, LoaderCircle, PackageCheck, PackageX, ReceiptText, Search,
   ShieldCheck, ShoppingBag, Truck, UtensilsCrossed, Wrench, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,7 @@ const ICONS: Record<string, LucideIcon> = {
   update_cart_item: ShoppingBag,
   clear_cart: ShoppingBag,
   preview_order: ReceiptText,
+  preview_new_time: CalendarClock,
   place_order: PackageCheck,
   track_order: Truck,
   cancel_order: PackageX,

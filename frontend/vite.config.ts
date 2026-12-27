@@ -10,7 +10,7 @@ const appPages: Plugin = {
   name: 'app-pages',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
-      if (/^\/(chat|login|orders|profile|group)(\?|$)/.test(req.url ?? '')) req.url = '/app.html'
+      if (/^\/(home|connect|chat|login|orders|profile|group)(\?|$)/.test(req.url ?? '')) req.url = '/app.html'
       next()
     })
   },

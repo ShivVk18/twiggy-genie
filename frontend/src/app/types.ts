@@ -36,9 +36,15 @@ export interface Preview extends Cart {
   needs_second_confirmation: boolean
   over_budget: boolean
   over_budget_by: number
+  /** Empty for right away. The words are the server's, in India's time. */
+  deliver_at: string | null
+  deliver_at_ist: string | null
+  replaces_order_id: string | null
+  schedule_from: string
+  schedule_until: string
 }
 
-export type Status = 'PLACED' | 'ACCEPTED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
+export type Status = 'SCHEDULED' | 'SCHEDULE_FAILED' | 'PLACED' | 'ACCEPTED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
 export interface OrderBrief {
   id: string
   status: Status
@@ -46,6 +52,12 @@ export interface OrderBrief {
   total: number
   address: string
   created_at: string
+  deliver_at: string | null
+  deliver_at_ist: string | null
+  release_at: string | null
+  expected_at_ist: string | null
+  is_late: boolean
+  reason: string | null
 }
 export interface Order extends OrderBrief {
   items: { dish_id: string; name: string; price: number; quantity: number }[]
@@ -76,7 +88,7 @@ export type ChatEvent =
   | { event: 'tool_end'; data: { id: string; tool: string; ok: boolean; code: string | null; summary: string; result: Record<string, unknown> | null; ms: number } }
   | { event: 'cart'; data: Cart }
   | { event: 'preview'; data: Preview }
-  | { event: 'order_placed'; data: { order_id: string; total: number } }
+  | { event: 'order_placed'; data: { order_id: string; total: number; status: Status; replaced_order_id: string | null } }
   | { event: 'error'; data: { code: string; message: string } }
   | { event: 'done'; data: { conversation_id: string; reply_id: number | null; awaiting_confirmation: boolean } }
 
@@ -139,3 +151,17 @@ export interface GroupBill {
   total: number
 }
 export type GroupAnswer = { placed: true; order_id: string; total: number } | { placed: false; confirmation_id: string; total: number }
+
+export interface FoundRestaurant {
+  id: string
+  name: string
+  cuisine: string
+  dishes: { id: string; name: string; price: number; veg_type: string; rating: number; eta_minutes: number | null }[]
+}
+export interface TokenInfo {
+  id: string
+  kind: string
+  name: string | null
+  created_at: string
+  expires_at: string
+}

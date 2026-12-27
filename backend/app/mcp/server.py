@@ -18,6 +18,7 @@ from starlette.applications import Starlette
 from app.config import get_settings
 from app.mcp.auth import TokenChecker, signed_in
 from app.mcp.schemas import (
+    ActiveResult,
     AllergiesResult,
     CartResult,
     HistoryResult,
@@ -27,6 +28,7 @@ from app.mcp.schemas import (
     PlaceOrderResult,
     PreviewResult,
     SearchResult,
+    UpcomingResult,
     UsualDishResult,
 )
 from app.schemas import Allergens, Id, OrderDetail, PlacedOut
@@ -40,6 +42,7 @@ Usual order: search_restaurants, get_menu, add_to_cart, preview_order, place_ord
 Show the user the preview_order bill and get a clear yes before place_order.
 The user's diet and allergies are enforced by the server and cannot be overridden.
 The delivery address comes from the user's profile and cannot be set here.
+To deliver later, give preview_order the time as deliver_at. The server works out the date.
 Prices are in Indian rupees."""
 
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -52,6 +55,12 @@ ACTS = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
 )
 
+DELIVER_AT = Field(
+    max_length=1000,
+    description="When to deliver, in the user's own words, such as 'kal raat 8 baje' or "
+    "'Sunday 1 pm'. Do not work out the date, and do not add am or pm that the user did not "
+    "say: the server does the first and asks about the second",
+)
 DishId = Annotated[Id, Field(description="A dish id, such as D0001")]
 Spice = Annotated[int | None, Field(ge=0, le=5)]
 
@@ -203,14 +212,33 @@ def clear_cart() -> CartResult:
 
 
 @tool("Preview the order", ADDS)
-def preview_order() -> PreviewResult:
+def preview_order(
+    deliver_at: Annotated[str | None, DELIVER_AT] = None,
+) -> PreviewResult:
     """Get the final bill, the address and a confirmation_id. This does not place an order.
 
     Call it when the cart is ready. Show the user the items, total and address, and ask for a yes.
-    After any change to the cart, call it again.
+    After any change to the cart, call it again. Without deliver_at the order is for right away.
+    With it, show the user the full date and time too. A new time needs a new preview and yes.
     """
     with signed_in() as (session, user):
-        return PreviewResult.model_validate(orders.preview_order(session, user))
+        return PreviewResult.model_validate(orders.preview_order(session, user, deliver_at))
+
+
+@tool("Preview a new time", ADDS)
+def preview_new_time(
+    order_id: Annotated[UUID, Field(description="A SCHEDULED order, from get_order_history")],
+    deliver_at: Annotated[str, DELIVER_AT],
+) -> PreviewResult:
+    """Get the bill for moving a scheduled order to another time. This changes nothing yet.
+
+    Show the bill and the new time, and ask for a yes. place_order then saves the new order and
+    cancels the old one together. Only a SCHEDULED order can move, not one already PLACED.
+    """
+    with signed_in() as (session, user):
+        return PreviewResult.model_validate(
+            orders.preview_new_time(session, user, order_id, deliver_at)
+        )
 
 
 @tool("Place the order", ACTS)
@@ -226,6 +254,20 @@ def place_order(
     """
     with signed_in() as (session, user):
         result = orders.place_order(session, user, confirmation_id)
+    if isinstance(result, PlacedOut) and result.status == "SCHEDULED":
+        moved = " The order it replaces is cancelled." if result.replaced_order_id else ""
+        return PlaceOrderResult(
+            placed=True,
+            status="SCHEDULED",
+            order_id=result.id,
+            total=result.total,
+            next_confirmation_id=None,
+            deliver_at_ist=result.deliver_at_ist,
+            replaced_order_id=result.replaced_order_id,
+            message=f"Order scheduled with {result.restaurant.name} for {result.deliver_at_ist}, "
+            f"₹{result.total:,}.{moved} The restaurant gets it shortly before. Until then "
+            "cancel_order cancels it, and preview_new_time moves it.",
+        )
     if isinstance(result, PlacedOut):
         return PlaceOrderResult(
             placed=True,
@@ -233,6 +275,8 @@ def place_order(
             order_id=result.id,
             total=result.total,
             next_confirmation_id=None,
+            deliver_at_ist=None,
+            replaced_order_id=None,
             message=f"Order placed with {result.restaurant.name} for ₹{result.total:,}. "
             "Use track_order to follow it.",
         )
@@ -242,6 +286,8 @@ def place_order(
         order_id=None,
         total=result.total,
         next_confirmation_id=result.confirmation_id,
+        deliver_at_ist=None,
+        replaced_order_id=None,
         message=f"NOT PLACED YET. No order exists. The total is ₹{result.total:,}, which is large "
         "enough to need a second yes. Ask the user again. Only if they say yes, call place_order "
         "with next_confirmation_id.",
@@ -267,13 +313,23 @@ def track_order(
 
 @tool("Get past orders", READS)
 def get_order_history() -> HistoryResult:
-    """Get past delivered orders and the user's usual dishes. Use it for "my usual" or "last time".
+    """Get past, scheduled and active orders, and the user's usual dishes. Use it for "my usual",
+    "last time" or "my order for Sunday".
 
     Suggest a usual dish only if can_order is true. Then add it to the cart and preview as always.
     """
     with signed_in() as (session, user):
         history = orders.order_history(session, user)
+        upcoming = orders.upcoming_orders(session, user)
+        active = orders.active_orders(session, user)
     return HistoryResult(
+        active=[
+            ActiveResult(order_id=order.id, **order.model_dump(exclude={"id"})) for order in active
+        ],
+        upcoming=[
+            UpcomingResult(order_id=order.id, **order.model_dump(exclude={"id"}))
+            for order in upcoming
+        ],
         orders=[
             PastOrderResult(order_id=order.id, **order.model_dump(exclude={"id"}))
             for order in history.orders
@@ -299,7 +355,8 @@ def cancel_order(
 ) -> OrderResult:
     """Cancel an order for good. Only after the user has clearly asked for it.
 
-    It works while the order is PLACED or ACCEPTED, not once the restaurant is preparing it.
+    It works while the order is SCHEDULED, PLACED or ACCEPTED, not once the restaurant is preparing
+    it.
     """
     with signed_in() as (session, user):
         return order_result(orders.cancel_order(session, user, order_id))

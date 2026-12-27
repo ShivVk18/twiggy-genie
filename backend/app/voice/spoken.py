@@ -62,6 +62,12 @@ def bill(preview: dict, second: bool = False) -> str:
     The name, the total and the question always fit. Items that do not are counted.
     """
     start = f"{'This is a large order. ' if second else ''}From {_name(preview['restaurant'])}: "
+    if when := preview.get("deliver_at_ist"):
+        # A yes is also to the time, so it is always said.
+        start = (
+            f"{'This is a large order. ' if second else ''}For {when.removesuffix(' IST')}, from "
+        )
+        start += f"{_name(preview['restaurant'])}: "
     ask = "Say yes once more to place it." if second else "Shall I place the order?"
     end = f". Total {rupees(preview['total'])}. {ask}"
     items = [f"{item['quantity']} {_name(item)}" for item in preview["items"]]
@@ -110,11 +116,16 @@ def say_for(session: Session, user: User, message_id: int) -> str | None:
         .limit(1)
     ).first()
     if placing and placing.tool_output["placed"]:
+        if when := placing.tool_output.get("deliver_at_ist"):
+            return f"Order scheduled for {when.removesuffix(' IST')}."
         return LINES["order_placed"]
     # Only while a yes would still place exactly this bill.
     if chat.pending_confirmation_id and asked and chat.preview_message_id == asked.id:
         shown = session.exec(
-            earlier.where(Message.tool_name == "preview_order", col(Message.tool_ok))
+            earlier.where(
+                col(Message.tool_name).in_(("preview_order", "preview_new_time")),
+                col(Message.tool_ok),
+            )
             .order_by(col(Message.id).desc())
             .limit(1)
         ).first()

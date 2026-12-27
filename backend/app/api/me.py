@@ -1,8 +1,9 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, SessionDep
+from app.api.errors import Refused
 from app.models import User
 from app.schemas import MeOut, NewTokenOut, ProfileIn, ProfileOut, TokenInfo, TokenNameIn
 from app.services import auth
@@ -45,4 +46,4 @@ def list_tokens(user: CurrentUser, session: SessionDep) -> list[TokenInfo]:
 @router.delete("/tokens/{token_id}", status_code=204)
 def delete_token(token_id: UUID, user: CurrentUser, session: SessionDep) -> None:
     if not auth.revoke_token(session, user, token_id):
-        raise HTTPException(404, "Token not found")
+        raise Refused(404, "TOKEN_NOT_FOUND", "This access token does not exist")

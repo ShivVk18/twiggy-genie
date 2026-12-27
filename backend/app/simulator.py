@@ -1,4 +1,5 @@
-"""Moves orders along in the background, in place of a real restaurant and driver."""
+"""Releases scheduled orders at their time, and moves orders along in the background, in place of a
+real restaurant and driver."""
 
 import logging
 from threading import Event, Thread
@@ -8,7 +9,12 @@ from sqlmodel import Session
 
 from app.db import engine
 from app.models import utcnow
-from app.services.orders import advance_due_orders, next_step_due, simulator_alarm
+from app.services.orders import (
+    advance_due_orders,
+    next_step_due,
+    release_due_orders,
+    simulator_alarm,
+)
 
 logger = logging.getLogger(__name__)
 RETRY_SECONDS = 5  # after a database error
@@ -18,8 +24,9 @@ SHORTEST_WAIT = 0.2  # when an order is due but a cancel is holding it
 class Simulator:
     """A thread, because our database code is sync and would block FastAPI's event loop.
 
-    It keeps nothing in memory: what to do next is in orders.next_step_at. With no order on its way
-    it sleeps and runs no queries at all, so that a serverless database can sleep too.
+    It keeps nothing in memory: what to do next is in orders.next_step_at and orders.release_at. It
+    sleeps until the earliest of them and runs no queries at all, so that a serverless database can
+    sleep too. The first look is at startup, which also catches what came due while we were off.
     """
 
     def __init__(self) -> None:
@@ -45,6 +52,7 @@ class Simulator:
             try:
                 with Session(engine) as session:
                     advance_due_orders(session, utcnow())
+                    release_due_orders(session, utcnow())
                     due = next_step_due(session)
                 wait = max((due - utcnow()).total_seconds(), SHORTEST_WAIT) if due else None
                 if last_problem:

@@ -239,6 +239,8 @@ class Dish(SQLModel, table=True):
     price: int = Field(index=True)
     prep_minutes: int
     rating: float
+    # False while it is sold out or off the menu. Nobody can order it then.
+    is_available: bool = Field(default=True, sa_column_kwargs={"server_default": text("true")})
 
 
 class Cart(SQLModel, table=True):
@@ -268,6 +270,12 @@ class Confirmation(SQLModel, table=True):
     group_id: UUID | None = Field(
         default=None, foreign_key="group_carts.id", ondelete="CASCADE", index=True
     )
+    # When the user agreed to have it delivered. Empty means right away.
+    deliver_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    # Set when it is for a new time. That scheduled order is cancelled when the new one is saved.
+    replaces_order_id: UUID | None = Field(
+        default=None, foreign_key="orders.id", ondelete="CASCADE", index=True
+    )
     cart_hash: str
     total: int
     # 2 means the user has already said yes once to a large order.
@@ -282,6 +290,13 @@ class Order(SQLModel, table=True):
         Index(None, "user_id", "created_at"),
         # Only orders still moving, which is all the simulator looks for.
         Index(None, "next_step_at", postgresql_where=text("next_step_at IS NOT NULL")),
+        # Only orders that wait for their time.
+        Index(None, "release_at", postgresql_where=text("status = 'SCHEDULED'")),
+        CheckConstraint(
+            "status <> 'SCHEDULED' OR (deliver_at IS NOT NULL AND release_at IS NOT NULL "
+            "AND eta_minutes IS NOT NULL)",
+            name="scheduled_has_times",
+        ),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -294,6 +309,13 @@ class Order(SQLModel, table=True):
     created_at: datetime = created_at()
     # When the simulator moves this order on. Empty once it is delivered or cancelled.
     next_step_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    # Only for scheduled orders. release_at is deliver_at minus eta_minutes.
+    deliver_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    release_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    eta_minutes: int | None = None
+    released_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    # For the user: why it was not placed, or why it was cancelled for them.
+    status_reason: str | None = None
 
 
 class OrderItem(SQLModel, table=True):
@@ -336,6 +358,8 @@ class Conversation(SQLModel, table=True):
     # What a clear yes would place, and the user message that was being answered when it was shown.
     pending_confirmation_id: str | None = None
     preview_message_id: int | None = None
+    # The delivery time last shown for the cart, so that "make it two" does not lose it.
+    deliver_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     # A message is being answered until then. It runs out, so a crash cannot lock the chat.
     busy_until: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     created_at: datetime = created_at()

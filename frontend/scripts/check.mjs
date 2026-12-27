@@ -5,7 +5,7 @@ const out = process.argv[2] ?? 'check-output'
 const url = process.argv[3] ?? 'http://localhost:5173'
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-const IDS = ['top', 'ask', 'safety', 'confirm', 'track', 'connect', 'closing']
+const IDS = ['top', 'about', 'ask', 'safety', 'confirm', 'track', 'connect', 'closing']
 let bad = 0
 const fail = (m) => { bad++; console.log('FAIL', m) }
 const SIZES = [['phone', 360, 740], ['laptop', 1280, 720], ['full', 1920, 1080], ['wide', 2560, 1300]]

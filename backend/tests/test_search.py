@@ -50,8 +50,72 @@ def test_no_chinese_in_hyderabad(client, session, params):
 
 def test_reason_says_how_long_the_fastest_takes(me):
     assert "The fastest match takes" in me.search(max_eta=1)["reason"]
-    assert "Try removing one" in me.search(max_price=1)["reason"]
     assert me.search()["reason"] is None
+
+
+@pytest.mark.parametrize(
+    ("filters", "said", "not_said"),
+    [
+        # From a real chat: nobody had asked for a price limit.
+        (
+            {"query": "idli sambar", "cuisine": "South Indian", "max_price": 200, "max_spice": 5},
+            ["because of the highest price of ₹200.", "8 dishes match", "The cheapest is ₹"],
+            ["cuisine", "spice"],
+        ),
+        ({"query": "idli sambar", "cuisine": "Desserts"}, ["the cuisine Desserts"], ["price"]),
+        ({"min_rating": 5, "max_price": 1}, ["₹1 and the lowest rating of 5"], []),
+        # Never "without that" for an allergy
+        (
+            {"query": "lemon rice", "exclude_allergens": ["peanut"], "max_price": 900},
+            ["matching dishes contain peanut", "Masala Dosa"],
+            ["Without", "price", "Lemon Rice"],
+        ),
+        ({"query": "chilli chicken", "veg_only": True}, [""], ["Without"]),
+        (
+            {"query": "lunch", "cuisine": "Indian", "exclude_allergens": ["peanut"]},
+            ['matches the words "lunch"', "Masala Dosa"],
+            ["Without", "Lemon Rice", "(Regular)"],
+        ),
+    ],
+)
+def test_the_reason_names_the_filter(me, session, filters, said, not_said):
+    result = search(session, me.user, Filters(**filters))
+    assert result.total_dishes == 0
+    assert all(part in result.reason for part in said), result.reason
+    assert not any(part in result.reason for part in not_said), result.reason
+
+
+@pytest.mark.parametrize(
+    "wishes",
+    [
+        {"max_price": 200},
+        {"max_price": 200, "max_spice": 1, "min_rating": 4.9},
+        {"cuisine": "Desserts", "max_price": 200},
+        {"min_rating": 4.9, "max_spice": 1, "max_price": 300},
+    ],
+)
+def test_the_advice_in_the_reason_is_true(me, session, wishes):
+    """Searching again without the filters it names finds exactly as many as it says."""
+    words = {"max_price": "price", "max_spice": "highest spice", "min_rating": "rating"}
+    words["cuisine"] = "cuisine"
+    reason = search(session, me.user, Filters(query="idli", **wishes)).reason
+    kept = {name: value for name, value in wishes.items() if words[name] not in reason}
+    again = search(session, me.user, Filters(query="idli", **kept))
+    assert kept != wishes and again.total_dishes > 0
+    assert f"{again.total_dishes} dishes match" in reason
+
+
+def test_the_reason_never_lists_a_dish_the_user_may_not_eat(client, session):
+    shopper = Shopper(client, session, diet="veg", allergens=["peanut"])
+    for query in ("lunch", "lemon rice", "chicken"):  # no such name, an allergy, a diet
+        reason = shopper.search(query=query)["reason"]
+        assert "Masala Dosa" in reason
+        assert not any(name in reason for name in ("Lemon Rice", "Chicken", "Egg", "Mutton"))
+
+
+def test_the_reason_says_when_it_is_closed(me, session):
+    name = session.get(Restaurant, "R013").name
+    assert "closed or not available" in me.search(query=name)["reason"]
 
 
 @pytest.mark.parametrize(

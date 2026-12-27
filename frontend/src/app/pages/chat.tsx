@@ -6,13 +6,14 @@ import { count, rupees } from '../format'
 import { BillCard } from '../parts/bill-card'
 import { CartPanel } from '../parts/cart-panel'
 import { Composer } from '../parts/composer'
+import { DeliveryTime } from '../parts/delivery-time'
 import { Genie } from '../parts/genie'
 import { Header } from '../parts/header'
 import { OrderCard, STATUS_NAMES } from '../parts/order-card'
 import { RichText } from '../parts/rich-text'
 import { ToolLine } from '../parts/tool-line'
 import { MicButton, VoiceBar } from '../parts/voice-bar'
-import { canRetry, type Turn } from '../turns'
+import { canRetry, timeRefused, type Turn } from '../turns'
 import type { Me, Order } from '../types'
 import { useChat, type Chat } from '../use-chat'
 import { useVoice } from '../use-voice'
@@ -30,10 +31,11 @@ function TurnView({ turn, last, newestOrder, chat, onChange }: { turn: Turn; las
   const { busy, send, checkBill, feel, setAnnouncement } = chat
   const orderMoved = useCallback((order: Order) => {
     setAnnouncement(`Your order: ${STATUS_NAMES[order.status]}`)
-    if (order.status === 'CANCELLED') feel('sad')
+    if (order.status === 'CANCELLED' || order.status === 'SCHEDULE_FAILED') feel('sad')
     if (order.status === 'DELIVERED') feel('happy')
   }, [feel, setAnnouncement])
   const working = last && busy
+  const atTime = (text: string, deliverAt: string) => void send(text, { deliverAt })
   return (
     <article aria-label="Message" className="grid gap-3">
       <p className="max-w-[85%] justify-self-end rounded-2xl rounded-br-md bg-primary px-4 py-2.5 break-words whitespace-pre-line text-primary-foreground">
@@ -55,11 +57,15 @@ function TurnView({ turn, last, newestOrder, chat, onChange }: { turn: Turn; las
           onChange={onChange}
           onAskAgain={() => void send('Show me the bill')}
           onExpired={checkBill}
+          onTime={atTime}
         />
+      )}
+      {last && !busy && timeRefused(turn) && (
+        <section aria-label="Delivery time" className="appear on-sand rounded-3xl bg-background p-5 sm:p-6"><DeliveryTime busy={busy} onTime={atTime} /></section>
       )}
       {turn.orderId && (
         <>
-          <p className="text-2xl font-medium tracking-tight">Order placed</p>
+          <p className="text-2xl font-medium tracking-tight">{turn.scheduled ? 'Order scheduled' : 'Order placed'}</p>
           <OrderCard id={turn.orderId} live={newestOrder} onChange={orderMoved} />
         </>
       )}
@@ -117,14 +123,14 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
 
   return (
     <div className="flex h-dvh flex-col bg-background">
-      <Header onLogOut={onLogOut} crowded={voice.used} genie={<Genie mood={mood} className="w-14 lg:w-17" />}>
+      <Header onLogOut={onLogOut} crowded={voice.used} genie={<Genie mood={mood} className="w-14" />}>
         {voice.used && (
-          <Button variant="ghost" size="icon" className="shrink-0" aria-pressed={voice.isMuted} aria-label="Mute Genie" onClick={voice.toggleMute}>
+          <Button variant="ghost" size="icon" className="shrink-0 lg:size-12 lg:rounded-full lg:bg-ivory" aria-pressed={voice.isMuted} aria-label="Mute Genie" onClick={voice.toggleMute}>
             {voice.isMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="shrink-0 lg:w-auto lg:px-3" disabled={busy || !turns.length} aria-label="New chat" onClick={() => { voice.hush(); voice.cancel(); chat.startAgain(); box.current?.focus() }}>
-          <SquarePen className="size-5 lg:size-4" /><span className="hidden lg:inline">New chat</span>
+        <Button variant="ghost" size="icon" className="shrink-0 lg:size-12 lg:rounded-full lg:bg-ivory" disabled={busy || !turns.length} aria-label="New chat" onClick={() => { voice.hush(); voice.cancel(); chat.startAgain(); box.current?.focus() }}>
+          <SquarePen className="size-5" />
         </Button>
         <Dialog.Root open={cartOpen} onOpenChange={setCartOpen}>
           <Dialog.Trigger asChild>
@@ -145,7 +151,7 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
         </Dialog.Root>
       </Header>
 
-      <div className="grid min-h-0 w-full flex-1 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid min-h-0 w-full flex-1 lg:grid-cols-[minmax(0,1fr)_23rem]">
         <main className="relative flex min-h-0 min-w-0 flex-col">
           <h1 className="sr-only">Chat with Genie</h1>
           <div ref={log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Messages" className="min-h-0 flex-1 overflow-y-auto px-4 -outline-offset-2 sm:px-6">
@@ -187,7 +193,7 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
             </div>
           </div>
         </main>
-        <aside aria-label="Your cart" className="on-sand hidden min-h-0 flex-col bg-background p-6 lg:flex">
+        <aside aria-label="Your cart" className="on-sand my-4 mr-4 hidden min-h-0 flex-col rounded-[2rem] bg-background p-6 lg:flex">
           <h2 className="mb-2 text-2xl tracking-tight">Your cart</h2>
           {panel}
         </aside>

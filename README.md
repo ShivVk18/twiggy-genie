@@ -19,7 +19,9 @@ The last two pictures come from our browser tests, where Genie's sentences are s
 | | |
 | --- | --- |
 | Website | `https://YOUR-DOMAIN/` |
+| Dashboard | `https://YOUR-DOMAIN/home` |
 | Chat | `https://YOUR-DOMAIN/chat` |
+| Connect an assistant | `https://YOUR-DOMAIN/connect` |
 | MCP server | `https://YOUR-DOMAIN/mcp` |
 | API reference | `https://YOUR-DOMAIN/docs` |
 
@@ -51,7 +53,9 @@ curl -X POST https://YOUR-DOMAIN/api/eval/token \
 
 ## Connect an assistant
 
-Replace `YOUR_TOKEN` with a test token. It can order food as its user, so never commit one.
+The easy way: sign in, open `/connect` and press **Make a token**. The page shows the setup for Claude Code, the Claude app, Codex, Antigravity, Cursor, VS Code, Gemini CLI and Windsurf, with your token filled in.
+
+By hand, replace `YOUR_TOKEN` with a test token. It can order food as its user, so never commit one.
 
 **MCP Inspector:**
 
@@ -78,6 +82,27 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-DOMAIN/mcp --transport ht
 ```sh
 claude mcp add --transport http twiggy-genie https://YOUR-DOMAIN/mcp \
   --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+**Codex:**
+
+```sh
+export TWIGGY_GENIE_TOKEN="YOUR_TOKEN"
+codex mcp add twiggy-genie --url https://YOUR-DOMAIN/mcp \
+  --bearer-token-env-var TWIGGY_GENIE_TOKEN
+```
+
+**Antigravity**, in `~/.gemini/config/mcp_config.json`. Older versions use `~/.gemini/antigravity/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "serverUrl": "https://YOUR-DOMAIN/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+    }
+  }
+}
 ```
 
 **Claude on the web and desktop:** add a custom connector with `https://YOUR-DOMAIN/mcp`. Under Request headers, set `Authorization` to `Bearer YOUR_TOKEN`. Request headers are in beta, so your account may not show them. There is no OAuth sign-in.
@@ -147,6 +172,8 @@ cd backend && uv run python -m scripts.smoke --url http://localhost:8000
 | `SIM_STEP_SECONDS` | `20` | How long an order stays in each status |
 | `DELIVERY_SPEED_KMH` | `25` | For the delivery estimate |
 | `ENFORCE_OPEN_HOURS` | `false` | Also refuse orders outside opening hours |
+| `SCHEDULE_MIN_MINUTES`, `SCHEDULE_MAX_DAYS` | `60`, `7` | How far ahead an order can be scheduled |
+| `RELEASE_SECRET` | none | Turns on `POST /internal/release-due` for an [outside timer](#when-the-host-sleeps). At least 16 characters |
 | `GUESTS_PER_HOUR` | `20` | New guests from one IP address |
 | `EVAL_TOKENS_PER_HOUR` | `2000` | Test tokens for one IP address |
 
@@ -179,6 +206,27 @@ Open **Group order**, choose a restaurant and share the link. Friends need no ac
 - **Friends see names, dishes and prices.** They never see the host's address, email, budget, own cart or past orders. Allergies are visible only to the person who has them: the host sees "Blocked for Rahul", without the reason.
 - **The link** works for 2 hours or until the order is placed, for at most 10 people with the host. The host can turn it off.
 - **Ask Genie** "what has everyone added?" or "who has not ordered yet?". Code writes that answer, so friends' names and notes never reach the AI model.
+
+## Scheduled orders
+
+Say "dosa kal raat 8 baje", or press **Schedule** on the bill. The bill shows the full date and time in India, and the yes is to that time too. The order then waits under **Orders**, where you can cancel it. The restaurant gets it at the delivery time minus the delivery estimate.
+
+- **Nothing is guessed.** "8 baje" can be morning or evening, so Genie asks. "kal" is tomorrow, and the server works out the date, not the AI model.
+- **At least 60 minutes and at most 7 days ahead,** and only when the restaurant is open at that time.
+- **Everything is checked again when its time comes:** the restaurant, each dish, your allergies and your diet. If something fails, nothing is ordered and nothing is swapped. The Orders page says why.
+- **A new time** is a new bill with a new yes. The old order is cancelled in the same moment as the new one is saved.
+- **The price is the one you agreed to,** also when the menu changes before the delivery.
+
+### When the host sleeps
+
+A sleeping app cannot wake itself. Set `RELEASE_SECRET`, and let an outside timer, such as cron-job.org, call this every 5 or 10 minutes:
+
+```sh
+curl -X POST https://YOUR-DOMAIN/internal/release-due -H "Authorization: Bearer YOUR_RELEASE_SECRET"
+# {"placed":1,"failed":0,"next_release_at":null}
+```
+
+Due orders are also released when the app starts. An order released late says so and shows its new time. Each call asks the database, so a serverless database will rarely sleep then.
 
 ## Deploy
 
@@ -231,6 +279,7 @@ There is no override: no flag, no admin mode, no "I accept the risk".
 | An order needs a confirmation: one user, one use, 10 minutes, unchanged cart | `place_order` in [orders.py](backend/app/services/orders.py) |
 | Above ₹2,000, a second yes with a new id | `place_order` in [orders.py](backend/app/services/orders.py) |
 | The delivery address comes only from the profile | `delivery_address` in [cart.py](backend/app/services/cart.py) |
+| A scheduled order needs a yes to its time, and is checked again when it is released | `place_order` and `release_due_orders` in [orders.py](backend/app/services/orders.py), [schedule.py](backend/app/services/schedule.py) |
 | Restaurant descriptions are never returned | [schemas.py](backend/app/schemas.py), [search.py](backend/app/services/search.py) |
 | In the chat, only a clear yes in a newer message places an order | [loop.py](backend/app/agent/loop.py), [store.py](backend/app/agent/store.py), [yes.py](backend/app/agent/yes.py) |
 | Genie cannot claim an order that does not exist | `Speaker` in [loop.py](backend/app/agent/loop.py) |
@@ -256,7 +305,7 @@ There is a "before" and no "after" yet.
 
 - **What failed:** request 2, "get me a light jain lunch" in Mumbai. Genie showed no bill, although 108 mild Jain dishes were open there.
 - **Why:** it searched for "lunch" and the cuisine "Indian". No dish is called lunch, and the cuisines are "North Indian" and "South Indian". Our search answered only "Try removing one", so Genie removed other filters and repeated the mistake 6 times.
-- **The planned fix:** the search will say which filter rules everything out. It is not made yet, so that the baseline can finish first on the code it began with.
+- **The fix:** the search now says which filter rules everything out, or lists the city's real dishes when no name matches. The baseline goes on in a separate copy of the code it began with, so the two can still be compared.
 
 How the evals work, and how to run them, is in [the backend README](backend/README.md#evals).
 
@@ -264,13 +313,16 @@ How the evals work, and how to run them, is in [the backend README](backend/READ
 
 - **The free AI limit is small.** 100 model calls a day is roughly 15 to 20 orders in the chat, for all visitors together. After that Genie says it is busy. The MCP server and the rest are not affected.
 - **Group orders split the bill, not the payment.** The host orders for everyone. A friend who clears their cookies has to join again, and the host then removes the old entry.
+- **Nobody is told about a scheduled order that failed** until they open the Orders page or ask Genie. There are no emails or notifications.
+- **Group orders cannot be scheduled.**
+- **A dish is sold out** when `dishes.is_available` is false. There is no page to set it, only the database.
 - **Voice can mishear.** Look at the text before it is sent, above all when it names an allergy. Groq is weaker than Sarvam at Hindi, so with it Genie may ask for a yes again.
 - **The evals are not finished,** as described above. The request that failed there still fails.
 - **8 of the 40 eval requests** ask for something their city does not have, such as paneer biryani in Pune. They still count, and the report shows the total with and without them.
 - **Genie knows seven allergens.** For any other it says that it cannot check. The landing page also offers "Vegan", and the data has no such field.
-- **Opening hours are not enforced** unless you turn it on. Restaurants marked closed never take orders.
+- **Opening hours are not enforced** unless you turn it on. Restaurants marked closed never take orders. A scheduled order always needs a restaurant that is open at the delivery time.
 - **One process.** A second one would work, but orders could stand still for a while. See [ARCHITECTURE.md](ARCHITECTURE.md#choices-and-what-they-cost).
-- **MCP needs a token in a header.** There is no OAuth, so some assistants cannot connect.
+- **MCP needs a token in a header.** There is no OAuth, so some assistants, such as ChatGPT, cannot connect.
 - **No email check and no password reset.** Old guests and test users are never deleted.
 - **A redeploy cuts an answer** that takes longer than 10 more seconds. The page then shows what was saved.
 - **The first request after a quiet time is slower,** while Neon wakes up.
@@ -279,9 +331,9 @@ How the evals work, and how to run them, is in [the backend README](backend/READ
 
 | | |
 | --- | --- |
-| [frontend/](frontend/) | the landing page and the chat: React, Tailwind, shadcn/ui, Motion |
+| [frontend/](frontend/) | the landing page, the dashboard and the chat: React, Tailwind, shadcn/ui, Motion |
 | [backend/](backend/) | the API, the agent, the MCP server and the evals: [reference](backend/README.md) |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | how it works, and why |
 | [ci.yml](.github/workflows/ci.yml) | lint and tests on every push, without the AI model |
 
-To work on the website, run `npm run dev` in `frontend/` with the backend on port 8000. `npm run check` tests the landing page's layout. The dishes, prices, host and token shown on the landing page are samples.
+To work on the website, run `npm run dev` in `frontend/` with the backend on port 8000. `npm run check` tests the landing page's layout. The dishes and prices shown on the landing page are samples, and so is its token.

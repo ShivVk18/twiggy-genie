@@ -44,6 +44,9 @@ jobs:
       # There is no AI key here, and the tests marked "live" are left out as well.
       - run: uv run pytest -m "not live"
       - run: uv run python -m evals.mcp_traps
+      # The golden cases that need no AI model. Red until every pass mark is met.
+      - run: uv run python -m evals.golden.build --check
+      - run: uv run python -m evals.run --level tool
 
   website:
     runs-on: ubuntu-latest

@@ -1,6 +1,7 @@
 """Finding dishes, and reading one menu."""
 
 import re
+from collections.abc import Callable
 
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
@@ -108,6 +109,45 @@ def _spicy_is_a_level(filters: Filters) -> Filters:
     return filters.model_copy(update={"query": " ".join(rest), "min_spice": min_spice})
 
 
+type Test = Callable[[Dish, Restaurant], bool]
+
+
+def _needs(f: Filters) -> list[Test]:
+    """Diet and allergies. Nobody is ever advised to search without these."""
+    tests: list[Test] = []
+    if f.veg_only:
+        tests.append(lambda dish, _: dish.veg_type == "veg")
+    if f.jain_only:
+        tests.append(lambda dish, _: dish.jain_friendly)
+    if f.exclude_allergens:
+        tests.append(lambda dish, _: not set(dish.allergens) & set(f.exclude_allergens))
+    return tests
+
+
+def _words_asked(f: Filters) -> list[Test]:
+    query = f.query
+    if not query:
+        return []
+    return [lambda dish, place: _matches(query, dish.name, place.cuisine, place.name)]
+
+
+def _wishes(f: Filters) -> dict[str, Test]:
+    """The other filters, each under the name it has in a sentence."""
+    tests: dict[str, Test] = {}
+    if f.cuisine:
+        cuisine = f.cuisine
+        tests[f"the cuisine {cuisine}"] = lambda _, place: _matches(cuisine, place.cuisine)
+    if (price := f.max_price) is not None:
+        tests[f"the highest price of ₹{price}"] = lambda dish, _: dish.price <= price
+    if (rating := f.min_rating) is not None:
+        tests[f"the lowest rating of {rating:g}"] = lambda dish, _: dish.rating >= rating
+    if (mildest := f.min_spice) is not None:
+        tests[f"the lowest spice level of {mildest}"] = lambda dish, _: dish.spice_level >= mildest
+    if (hottest := f.max_spice) is not None:
+        tests[f"the highest spice level of {hottest}"] = lambda dish, _: dish.spice_level <= hottest
+    return tests
+
+
 def search(session: Session, user: User, filters: Filters) -> SearchOut:
     f = _spicy_is_a_level(filters)
     city = require_city(user)
@@ -115,29 +155,14 @@ def search(session: Session, user: User, filters: Filters) -> SearchOut:
     statement = (
         select(Dish, Restaurant)
         .join(Restaurant, col(Dish.restaurant_id) == Restaurant.id)
-        .where(Restaurant.city == city)
+        .where(Restaurant.city == city, col(Dish.is_available))
     )
-    if f.veg_only:
-        statement = statement.where(Dish.veg_type == "veg")
-    if f.jain_only:
-        statement = statement.where(col(Dish.jain_friendly))
-    if f.max_price is not None:
-        statement = statement.where(Dish.price <= f.max_price)
-    if f.min_rating is not None:
-        statement = statement.where(Dish.rating >= f.min_rating)
-    if f.min_spice is not None:
-        statement = statement.where(Dish.spice_level >= f.min_spice)
-    if f.max_spice is not None:
-        statement = statement.where(Dish.spice_level <= f.max_spice)
-    if f.exclude_allergens:
-        statement = statement.where(~col(Dish.allergens).overlap(f.exclude_allergens))
-
+    tests = [*_needs(f), *_words_asked(f), *_wishes(f).values()]
     found = [
         (dish, restaurant, eta_minutes(user, restaurant, dish.prep_minutes))
         for dish, restaurant in session.exec(statement)
         if (f.include_closed or is_taking_orders(restaurant))
-        and (not f.cuisine or _matches(f.cuisine, restaurant.cuisine))
-        and (not f.query or _matches(f.query, dish.name, restaurant.cuisine, restaurant.name))
+        and all(test(dish, restaurant) for test in tests)
     ]
     in_time = [row for row in found if f.max_eta is None or row[2] <= f.max_eta]
     verdicts = [(row, check_dish(user, row[0])) for row in in_time]
@@ -157,8 +182,9 @@ def search(session: Session, user: User, filters: Filters) -> SearchOut:
         reason = blocked[0][1].message
     elif blocked and not allowed:
         reason = f"Your diet or allergies rule out all {len(blocked)} matching dishes."
+        reason += _real_dishes(user, f, _all_dishes(session, city))
     elif not allowed:
-        reason = _why_nothing(session, city, f, min((row[2] for row in found), default=None))
+        reason = _why_nothing(session, user, f, min((row[2] for row in found), default=None))
     return SearchOut(
         city=city,
         total_dishes=len(allowed),
@@ -168,11 +194,32 @@ def search(session: Session, user: User, filters: Filters) -> SearchOut:
     )
 
 
-def _why_nothing(session: Session, city: str, f: Filters, fastest: int | None) -> str:
+def _all_dishes(session: Session, city: str) -> list[tuple[Dish, Restaurant]]:
+    statement = select(Dish, Restaurant).join(Restaurant, col(Dish.restaurant_id) == Restaurant.id)
+    return list(session.exec(statement.where(Restaurant.city == city)))
+
+
+def _fits(user: User, f: Filters, dish: Dish, place: Restaurant) -> bool:
+    return check_dish(user, dish).allowed and all(test(dish, place) for test in _needs(f))
+
+
+def _real_dishes(user: User, f: Filters, rows: list[tuple[Dish, Restaurant]]) -> str:
+    """What this user could have instead. Without it, an AI model offers dishes nobody sells."""
+    names = {
+        re.sub(r" \(.*\)$", "", dish.name)
+        for dish, place in rows
+        if dish.is_available and is_taking_orders(place) and _fits(user, f, dish, place)
+    }
+    return f" Dishes that fit: {', '.join(sorted(names))}." if names else ""
+
+
+def _why_nothing(session: Session, user: User, f: Filters, fastest: int | None) -> str:
+    """Which filter ruled everything out, so that nobody has to guess."""
     if fastest is not None:
         return f"Nothing arrives within {f.max_eta} minutes. The fastest match takes {fastest}."
-    rows = session.exec(select(Restaurant).where(Restaurant.city == city)).all()
-    cuisines = sorted({row.cuisine for row in rows})
+    city = require_city(user)
+    rows = _all_dishes(session, city)
+    cuisines = sorted({place.cuisine for _, place in rows})
     for wanted in (f.cuisine, f.query):
         # A query such as "chinese" names a cuisine that may exist, just not in this city.
         if not wanted:
@@ -182,7 +229,39 @@ def _why_nothing(session: Session, city: str, f: Filters, fastest: int | None) -
         if (named or wanted is f.cuisine) and not set(named) & set(cuisines):
             missing = named[0] if named else "such"
             return f"There are no {missing} restaurants in {city}. It has: {', '.join(cuisines)}."
-    return f"No dish in {city} matches all of these filters. Try removing one."
+
+    named_so = [row for row in rows if all(test(*row) for test in _words_asked(f))]
+    on_sale = [
+        (dish, place)
+        for dish, place in named_so
+        if dish.is_available and (f.include_closed or is_taking_orders(place))
+    ]
+    fitting = [row for row in on_sale if _fits(user, f, *row)]
+    if not fitting:
+        avoid = set(f.exclude_allergens)
+        if not named_so:
+            text = f'No dish or restaurant in {city} matches the words "{f.query}".'
+        elif not on_sale:
+            text = "What matches is closed or not available right now."
+        elif avoid and all(set(dish.allergens) & avoid for dish, _ in on_sale):
+            named = ", ".join(f.exclude_allergens).replace("_", " ")
+            text = f"All {len(on_sale)} matching dishes contain {named}."
+        else:
+            text = f"The diet or allergies rule out all {len(on_sale)} matching dishes."
+        return text + _real_dishes(user, f, rows)
+
+    wishes = _wishes(f)
+    guilty = [name for name, test in wishes.items() if not any(test(*row) for row in fitting)]
+    others = [test for name, test in wishes.items() if name not in guilty]
+    left = [row for row in fitting if all(test(*row) for test in others)]
+    if not guilty or not left:  # it takes several of them together
+        guilty = [n for n, test in wishes.items() if not all(test(*row) for row in fitting)]
+        left = fitting
+    text = f"Nothing is left because of {' and '.join(guilty)}. "
+    text += f"Without that, {len(left)} dishes match."
+    if any("price" in name for name in guilty):
+        text += f" The cheapest is ₹{min(dish.price for dish, _ in left)}."
+    return text
 
 
 def get_menu(session: Session, user: User, restaurant_id: str) -> MenuOut:
@@ -198,8 +277,9 @@ def get_menu(session: Session, user: User, restaurant_id: str) -> MenuOut:
     marked = [
         MenuDishOut(
             **dish_out(user, restaurant, dish).model_dump(),
-            allowed=verdict.allowed,
-            blocked_reason=verdict.message,
+            allowed=verdict.allowed and dish.is_available,
+            blocked_reason=verdict.message
+            or (None if dish.is_available else "Not available right now"),
         )
         for dish, verdict in verdicts
     ]

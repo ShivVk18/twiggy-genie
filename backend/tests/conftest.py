@@ -73,6 +73,9 @@ def session(migrated: None):
     """A freshly seeded database. Anything a test adds without committing is rolled back."""
     with Session(engine) as session:
         seed(session)
+        # Not in the files, so seeding does not put it back after a test that changed it.
+        session.execute(text("UPDATE dishes SET is_available = true WHERE NOT is_available"))
+        session.commit()
         yield session
         session.rollback()
 

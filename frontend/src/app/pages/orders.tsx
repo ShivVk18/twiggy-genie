@@ -9,9 +9,12 @@ import { OrderCard, STATUS_NAMES } from '../parts/order-card'
 import type { Order, OrderBrief } from '../types'
 import { isFinal } from '../use-order'
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
 export function OrdersPage({ onLogOut }: { onLogOut(): void }) {
   const [orders, setOrders] = useState<OrderBrief[] | null>(null)
   const [problem, setProblem] = useState('')
+  const [opened] = useState(() => Date.now())
   const [open, setOpen] = useState<string | null>(null)
 
   const load = useCallback(() => {
@@ -19,13 +22,17 @@ export function OrdersPage({ onLogOut }: { onLogOut(): void }) {
     call<OrderBrief[]>('/api/orders').then((all) => {
       setOrders(all)
       // One on its way is what people come to see.
-      setOpen(all.find((o) => !isFinal(o.status))?.id ?? null)
+      setOpen(all.find((o) => !isFinal(o.status) && o.status !== 'SCHEDULED')?.id ?? null)
     }, (error) => setProblem(explain(error)))
   }, [])
   useEffect(load, [load])
   const moved = useCallback((order: Order) => {
-    setOrders((all) => all?.map((o) => (o.id === order.id ? { ...o, status: order.status } : o)) ?? null)
+    setOrders((all) => all?.map((o) => (o.id === order.id ? { ...o, ...order } : o)) ?? null)
+    if (order.status === 'PLACED') setOpen(order.id) // it has just left the upcoming ones
   }, [])
+  const upcoming = orders?.filter((o) => o.status === 'SCHEDULED').sort((a, b) => a.deliver_at!.localeCompare(b.deliver_at!)) ?? []
+  const failed = orders?.filter((o) => o.status === 'SCHEDULE_FAILED' && Date.parse(o.deliver_at!) > opened - DAY_MS) ?? []
+  const others = orders?.filter((o) => o.status !== 'SCHEDULED') ?? []
 
   return (
     <>
@@ -40,8 +47,21 @@ export function OrdersPage({ onLogOut }: { onLogOut(): void }) {
             <Button asChild><a href="/chat">Ask Genie</a></Button>
           </div>
         )}
+        {failed.map((order) => (
+          <p key={order.id} role="alert" className="mb-4 rounded-2xl bg-secondary px-4 py-3">Your order from {order.restaurant.name} for {order.deliver_at_ist} was not placed. {order.reason}.</p>
+        ))}
+        {upcoming.length > 0 && (
+          <section aria-labelledby="upcoming" className="mb-10">
+            <h2 id="upcoming" className="text-2xl tracking-tight">Upcoming orders</h2>
+            <p className="mt-1 mb-4 text-muted-foreground">You can cancel these until the restaurant gets them. To change a time, ask Genie.</p>
+            <ul className="grid gap-4">
+              {upcoming.map((order) => <li key={order.id}><OrderCard id={order.id} live plain onChange={moved} /></li>)}
+            </ul>
+          </section>
+        )}
+        {upcoming.length > 0 && others.length > 0 && <h2 className="mb-3 text-2xl tracking-tight">Other orders</h2>}
         <ul>
-          {orders?.map((order) => (
+          {others.map((order) => (
             <li key={order.id} className="border-t border-border">
               <button type="button" aria-expanded={open === order.id} onClick={() => setOpen(open === order.id ? null : order.id)} className="flex min-h-18 w-full cursor-pointer items-center gap-4 py-3 text-left">
                 <span className="min-w-0 flex-1">

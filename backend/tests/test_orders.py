@@ -48,7 +48,7 @@ def test_preview_then_place(me, session):
     line = {"dish_id": "D0001", "name": "Mysore Masala Dosa", "price": 343, "quantity": 2}
     assert order["items"] == [line]
     assert me.cart()["items"] == []
-    assert order.pop("placed") is True
+    assert order.pop("placed") is True and order.pop("replaced_order_id") is None
     assert me.call("GET", f"/orders/{order['id']}").json() == order
     assert [o["id"] for o in me.call("GET", "/orders").json()] == [order["id"]]
 
@@ -128,7 +128,7 @@ def test_moving_city_after_adding_is_caught(me):
 
 def test_menu_changes_do_not_alter_old_orders(me, session):
     order = me.order()
-    order.pop("placed")
+    del order["placed"], order["replaced_order_id"]
     dish = session.get(Dish, "D0001")
     dish.name, dish.price = "Renamed", 1
     session.commit()
@@ -339,6 +339,7 @@ def test_a_failing_step_does_not_end_the_simulator(monkeypatch, caplog):
             raise ProgrammingError("secret detail", None, Exception("secret detail"))
 
     monkeypatch.setattr(simulator, "advance_due_orders", broken)
+    monkeypatch.setattr(simulator, "release_due_orders", lambda *_: None)
     monkeypatch.setattr(simulator, "next_step_due", lambda _: utcnow())
     monkeypatch.setattr(simulator, "RETRY_SECONDS", 0)
     sim.start()

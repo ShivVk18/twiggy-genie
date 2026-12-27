@@ -4,7 +4,9 @@ import { readEvents } from './sse'
 import type { Order, Status } from './types'
 
 const SILENCE_MS = 45_000
-export const isFinal = (status: Status) => status === 'DELIVERED' || status === 'CANCELLED'
+/** Said on window when Genie cancelled or moved an order, so that every card looks again. */
+export const ORDERS_CHANGED = 'orders-changed'
+export const isFinal = (status: Status) => status === 'DELIVERED' || status === 'CANCELLED' || status === 'SCHEDULE_FAILED'
 
 /**
  * One order, kept up to date.
@@ -39,6 +41,11 @@ export function useOrder(id: string, live: boolean, onChange?: (order: Order) =>
     })
     const online = () => wake()
     window.addEventListener('online', online)
+    // A scheduled order can wait for days. Asking all that time would keep the database awake.
+    let waiting = false
+    const look = () => { if (waiting && document.visibilityState === 'visible') wake() }
+    window.addEventListener(ORDERS_CHANGED, look)
+    document.addEventListener('visibilitychange', look)
 
     const follow = async () => {
       const line = new AbortController()
@@ -71,6 +78,12 @@ export function useOrder(id: string, live: boolean, onChange?: (order: Order) =>
           failures = 0
           show(now)
           if (isFinal(now.status)) return
+          if (now.status === 'SCHEDULED') {
+            waiting = true
+            await pause(Math.max(3000, Date.parse(now.release_at!) - Date.now() + 1500))
+            waiting = false
+            continue
+          }
           if (live) await follow()
           await pause(live ? 1000 : 5000)
         } catch (error) {
@@ -85,6 +98,8 @@ export function useOrder(id: string, live: boolean, onChange?: (order: Order) =>
       control.abort()
       wake()
       window.removeEventListener('online', online)
+      window.removeEventListener(ORDERS_CHANGED, look)
+      document.removeEventListener('visibilitychange', look)
     }
   }, [id, live, show])
 

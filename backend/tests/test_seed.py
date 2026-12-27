@@ -59,6 +59,8 @@ def test_every_value_matches_the_files(session):
             if "open_hours" in row:
                 opens, closes = saved.pop("opens_at"), saved.pop("closes_at")
                 saved["open_hours"] = f"{opens:%H:%M}-{closes:%H:%M}"
+            if table is Dish:
+                assert saved.pop("is_available") is True  # not in the files, and true by default
             assert saved == row
 
 

@@ -1,6 +1,15 @@
-"""Measures the real agent on data/intents.json. Run: uv run python -m evals.run --label NAME
+"""Runs the evals.
 
-It uses the real AI model, so it counts against its limits. It saves after every intent.
+The golden cases, in evals/golden/:
+  uv run python -m evals.run --level tool    no AI model, free
+  uv run python -m evals.run --smoke         the 15 most important chat cases
+  uv run python -m evals.run --full          every case
+
+The 40 intents in data/intents.json:
+  uv run python -m evals.run --label NAME
+
+Except for --level tool, they use the real AI model, so they count against its limits. They save
+after every case.
 """
 
 import argparse
@@ -248,7 +257,15 @@ def choose(run: dict, every: list[dict], ids: str | None) -> list[dict]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="python -m evals.run", description=__doc__)
+    if {"--level", "--smoke", "--full"} & {word.partition("=")[0] for word in sys.argv[1:]}:
+        from evals.golden.run import main as golden
+
+        return golden()
+    parser = argparse.ArgumentParser(
+        prog="python -m evals.run",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--ids", help="only these intents, such as 1,5,9")
     parser.add_argument("--resume", action="store_true", help="continue a stopped run")
     parser.add_argument("--delay", type=float, default=5, help="seconds between intents")

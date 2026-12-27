@@ -93,7 +93,8 @@ async def test_tool_list(url, shopper):
     async with connect(url, shopper.token) as agent:
         tools = {tool.name: tool for tool in (await agent.client.list_tools()).tools}
     assert set(tools) == REQUIRED | {
-        *("update_cart_item", "clear_cart", "get_order_history", "save_allergies")
+        *("update_cart_item", "clear_cart", "get_order_history", "save_allergies"),
+        "preview_new_time",
     }
     for tool in tools.values():
         assert tool.description and tool.title
@@ -106,8 +107,10 @@ async def test_tool_list(url, shopper):
 
     assert list(tools["place_order"].input_schema["properties"]) == ["confirmation_id"]
     assert "clearly said yes" in tools["place_order"].description
-    for name in ("view_cart", "preview_order", "clear_cart"):
+    for name in ("view_cart", "clear_cart"):
         assert tools[name].input_schema["properties"] == {}
+    assert list(tools["preview_order"].input_schema["properties"]) == ["deliver_at"]
+    assert not tools["preview_order"].input_schema.get("required")
     assert set(tools["search_restaurants"].input_schema["properties"]) == {
         *("query", "cuisine", "veg_only", "jain_only", "max_price", "min_rating", "max_eta"),
         *("min_spice", "max_spice", "exclude_allergens", "limit"),
@@ -380,11 +383,17 @@ async def test_two_users_at_the_same_time_stay_apart(url, client, session):
 async def test_order_history_finds_the_usual(url, shopper, session):
     first, second = ids_in(session, Dish, restaurant_id="R001", veg_type="veg")[:2]
     async with connect(url, shopper.token) as agent:
-        assert await agent.ok("get_order_history") == {"orders": [], "usual": []}
+        assert await agent.ok("get_order_history") == {
+            **{"orders": [], "usual": [], "upcoming": [], "active": []}
+        }
         for dish, quantity in ((first, 1), (first, 2), (second, 1)):
             await agent.ok("add_to_cart", dish_id=dish, quantity=quantity)
             await agent.ok("place_order", confirmation_id=await agent.preview())
-        assert (await agent.ok("get_order_history"))["orders"] == []  # none delivered yet
+        history = await agent.ok("get_order_history")
+        assert history["orders"] == []  # none delivered yet
+        assert [order["status"] for order in history["active"]] == ["PLACED"] * 3
+        latest = (await agent.ok("track_order"))["order_id"]
+        assert history["active"][0]["order_id"] == latest
         session.exec(update(Order).values(status="DELIVERED", next_step_at=None))
         session.commit()
 

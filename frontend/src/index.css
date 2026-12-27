@@ -63,6 +63,7 @@
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-disc: var(--disc);
+  --color-disc-light: var(--disc-light);
   --font-sans: var(--face);
 }
 
@@ -105,11 +106,11 @@ html.lenis, html.lenis body { height: auto; }
 }
 
 /* The mascot column can never exceed the height left on a laptop screen. */
-.slot-hero { width: min(100%, 72svh, 44rem); }
-.slot { width: min(100%, 25rem, max(12rem, calc(100svh - 27rem))); }
+.slot-hero { width: min(100%, 46svh, 26rem); }
+.slot { width: min(100%, 16rem, max(10rem, calc(100svh - 30rem))); }
 @media (max-width: 63.99rem) {
-  .slot-hero { width: min(78vw, 36svh, 26rem); }
-  .slot { width: min(62vw, 32svh, 18rem); }
+  .slot-hero { width: min(52vw, 26svh, 16rem); }
+  .slot { width: min(44vw, 22svh, 12rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -626,3 +626,24 @@ def test_order_events_of_a_cancelled_order_and_of_someone_else(chat, client, ses
         *("PLACED", "CANCELLED")
     ]
     assert httpx2.get(address, headers=Shopper(client, session).headers).status_code == 404
+
+
+def test_an_order_from_an_earlier_chat_can_be_found_and_cancelled(chat, session):
+    chat.say("one dosa", add(), "Shall I order it?")
+    chat.say("yes", PLACE, "Done.")
+    order = session.exec(select(Order)).one()
+    chat.id = None  # a new chat, which knows nothing of the order
+    history, cancel = [("get_order_history", {})], [("cancel_order", {"order_id": str(order.id)})]
+    chat.say("Please cancel my order", history, cancel, "Cancelled.")
+    assert f"PLACED (order_id {order.id})" in chat.model.saw(1)
+    session.refresh(order)
+    assert order.status == "CANCELLED"
+
+
+def test_a_search_that_finds_nothing_says_what_to_do(chat):
+    too_cheap = [("search_restaurants", {"query": "idli sambar", "max_price": 100})]
+    peanut = [("search_restaurants", {"query": "lemon rice", "exclude_allergens": ["peanut"]})]
+    chat.say("lunch", too_cheap, peanut, "Sorry.")
+    assert "highest price of ₹100" in chat.model.saw(1) and "without it" in chat.model.saw(1)
+    last = chat.model.requests[2][0][-1]["content"]
+    assert "Offer only dishes named here" in last and "without it" not in last

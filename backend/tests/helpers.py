@@ -1,5 +1,6 @@
 from sqlmodel import Session, select
 
+from app.api.errors import add_errors
 from app.main import app
 from app.mcp.server import http_app
 from app.models import User
@@ -50,6 +51,7 @@ def startable_app():
     """The app, ready to start. An MCP session manager runs only once, so each start needs a new
     one. A real server starts once per process, and never needs this."""
     app.routes[-1].app = http_app()
+    add_errors(app, app.routes[-1].app)
     return app
 
 

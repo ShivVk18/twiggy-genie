@@ -19,11 +19,13 @@ from sqlalchemy.engine import make_url
 from app.config import BACKEND_DIR, get_settings, to_psycopg_url
 
 
-def eval_database() -> str:
+def eval_database(name: str = "genie_evals") -> str:
     if own := os.environ.get("EVAL_DATABASE_URL"):
         url = make_url(to_psycopg_url(own))
+        if name != "genie_evals":  # the golden cases empty their database, so it is never that one
+            url = url.set(database=name)
     elif test := get_settings().test_database_url:
-        url = make_url(test).set(database="genie_evals")
+        url = make_url(test).set(database=name)
     else:
         sys.exit("Set TEST_DATABASE_URL in .env, or EVAL_DATABASE_URL. See .env.example.")
     main = make_url(get_settings().database_url)
@@ -46,10 +48,21 @@ def _create(url: str) -> None:
             )
 
 
+def drop(url: str) -> None:
+    """Only for a database that a golden run made for itself."""
+    target = make_url(url).set(drivername="postgresql")
+    if not (target.database or "").startswith("genie_golden_"):
+        raise ValueError(f"not dropping {target.database}")
+    admin = target.set(database="postgres").render_as_string(hide_password=False)
+    with psycopg.connect(admin, autocommit=True, connect_timeout=10) as connection:
+        name = sql.Identifier(target.database)
+        connection.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
+
+
 @contextmanager
-def running_app() -> Iterator[tuple[str, str]]:
+def running_app(name: str = "genie_evals") -> Iterator[tuple[str, str]]:
     """Gives the address of the site, and a psycopg address of its database."""
-    url = eval_database()
+    url = eval_database(name)
     _create(url)
     # Before any app module opens a connection.
     os.environ |= {"DATABASE_URL": url, "PUBLIC_HOST": "localhost"}

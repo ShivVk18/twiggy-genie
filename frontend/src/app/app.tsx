@@ -3,13 +3,15 @@ import { Button } from '@/components/ui/button'
 import { ApiError, call, EXPIRED, expired, explain } from './api'
 import { chatId, draft } from './memory'
 import { ChatPage } from './pages/chat'
+import { ConnectPage } from './pages/connect'
 import { GroupPage } from './pages/group'
+import { HomePage } from './pages/home'
 import { OrdersPage } from './pages/orders'
 import { ProfilePage, SetupPage } from './pages/profile'
 import { SignInPage } from './pages/sign-in'
 import type { Me } from './types'
 
-const TITLES: Record<string, string> = { '/orders': 'Your orders', '/profile': 'Your profile', '/group': 'Group order', '/login': 'Log in' }
+const TITLES: Record<string, string> = { '/home': 'Home', '/connect': 'Connect', '/orders': 'Your orders', '/profile': 'Your profile', '/group': 'Group order', '/login': 'Log in' }
 
 /** A few addresses, each a normal page load, so there is no router. */
 export function App() {
@@ -42,7 +44,7 @@ export function App() {
   const enter = (next: Me) => {
     setNote('')
     setMe(next)
-    if (path === '/login') history.replaceState(null, '', '/chat')
+    if (path === '/login') history.replaceState(null, '', '/home')
   }
   const logOut = async () => {
     try {
@@ -70,6 +72,8 @@ export function App() {
   if (path === '/group') return <GroupPage key={me.email} me={me} onLogOut={logOut} />
   if (path === '/orders') return <OrdersPage onLogOut={logOut} />
   if (path === '/profile') return <ProfilePage me={me} onSaved={setMe} onLogOut={logOut} />
-  if (path === '/login') history.replaceState(null, '', '/chat')
+  if (path === '/connect') return <ConnectPage me={me} onLogOut={logOut} />
+  if (path === '/login') history.replaceState(null, '', '/home')
+  if (path === '/home' || path === '/login') return <HomePage me={me} onLogOut={logOut} />
   return <ChatPage me={me} onLogOut={logOut} />
 }

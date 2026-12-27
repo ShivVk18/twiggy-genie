@@ -8,6 +8,7 @@ import { readEvents } from './sse'
 import { apply, billIs, fromSaved, moveBills, newTurn, replyText, type Turn } from './turns'
 import type { ChatEvent, SavedChat } from './types'
 import { useCart } from './use-cart'
+import { ORDERS_CHANGED } from './use-order'
 
 /** The server sends something every 15 seconds, so this much silence means the line is dead. */
 const SILENCE_MS = 45_000
@@ -105,14 +106,18 @@ export function useChat() {
     try {
       for await (const event of readEvents(response.body!, alive) as AsyncGenerator<ChatEvent>) {
         update((t) => apply(t, event))
-        if (event.event === 'cart' || event.event === 'preview') showCart(event.data)
+        if (event.event === 'cart' || (event.event === 'preview' && !event.data.replaces_order_id)) showCart(event.data)
         if (event.event === 'order_placed') {
-          clearCart()
+          if (!event.data.replaced_order_id) clearCart() // a new time does not use the cart
+          window.dispatchEvent(new Event(ORDERS_CHANGED))
           feel('heart')
         }
         if (event.event === 'tool_end' && event.data.ok) {
           if (event.data.tool === 'search_restaurants') lastSearch = Number(event.data.result?.total_dishes)
-          if (event.data.tool === 'cancel_order') feel('sad')
+          if (event.data.tool === 'cancel_order') {
+            feel('sad')
+            window.dispatchEvent(new Event(ORDERS_CHANGED))
+          }
         }
         if (event.event === 'done') {
           if (lastSearch === 0) feel('sad')
@@ -130,10 +135,10 @@ export function useChat() {
     const turn = now.current.at(-1)
     if (!turn) return
     const bill = turn.bill?.status === 'open' ? `Bill ready: ${rupees(turn.bill.kind === 'first' ? turn.bill.preview.total : turn.bill.total)}. ` : ''
-    setAnnouncement(`${turn.orderId ? 'Order placed. ' : bill}Genie: ${turn.problem?.message ?? replyText(turn)}`)
+    setAnnouncement(`${turn.orderId ? (turn.scheduled ? 'Order scheduled. ' : 'Order placed. ') : bill}Genie: ${turn.problem?.message ?? replyText(turn)}`)
   }, [])
 
-  const send = useCallback(async (said: string, { confirm = false, typed = false, spoken = false } = {}) => {
+  const send = useCallback(async (said: string, { confirm = false, typed = false, spoken = false, deliverAt = '' } = {}) => {
     const text = said.trim()
     if (!text || working.current) return
     working.current = true // at once, so a double click sends one message
@@ -154,7 +159,7 @@ export function useChat() {
       const response = await request('/api/chat', {
         method: 'POST',
         signal: control.signal,
-        body: { message: text, confirm, ...(chatId.get() ? { conversation_id: chatId.get() } : {}) },
+        body: { message: text, confirm, ...(deliverAt ? { deliver_at: deliverAt } : {}), ...(chatId.get() ? { conversation_id: chatId.get() } : {}) },
       })
       accepted = true
       if (typed) savedDraft.set('')

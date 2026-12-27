@@ -105,6 +105,10 @@ def _search_text(result: dict) -> str:
     lines = [f"{result['total_dishes']} dishes match. The best rated:"]
     if not result["restaurants"]:
         lines = [result["reason"] or "Nothing found."]
+        if "Without that" in lines[0]:
+            lines.append("If the user did not ask for it, search again without it.")
+        else:
+            lines.append("The same search again finds nothing. Offer only dishes named here.")
     elif result["blocked_dishes"]:
         lines[0] += f" ({result['blocked_dishes']} more do not fit the user's diet or allergies.)"
     for restaurant in result["restaurants"]:
@@ -117,18 +121,32 @@ def _menu_text(result: dict, avoid: list[str]) -> str:
     left_out = len(result["dishes"]) - len(fits)
     lines = [_restaurant_line(result), *map(_dish_line, fits)]
     if left_out:
-        lines.append(f"{left_out} more do not fit the user's diet or allergies.")
+        lines.append(f"{left_out} more cannot be ordered: diet, allergies or not available.")
     return "\n".join(lines)
 
 
+def bill_line(bill: dict) -> str:
+    """The cart, and when it comes. For a scheduled order, minutes from now would mean nothing."""
+    if not bill["deliver_at"]:
+        return cart_line(bill)
+    return f"{cart_line(bill | {'eta_minutes': None})} Delivery on {bill['deliver_at_ist']}."
+
+
 def _preview_text(result: dict) -> str:
-    text = f"PREVIEW, not placed yet. {cart_line(result)} Show this and ask for a yes."
+    text = f"PREVIEW, not placed yet. {bill_line(result)} Show this and ask for a yes."
+    if result["deliver_at"]:
+        text += " Say the full date and time."
+    if result["replaces_order_id"]:
+        text += " It moves their scheduled order, which stays as it is until the yes."
     if result["over_budget"]:
         text += f" It is ₹{result['over_budget_by']} over their usual budget: mention it."
     return text
 
 
 def _place_text(result: dict) -> str:
+    if result["status"] == "SCHEDULED":
+        moved = " The order it replaces is cancelled." if result["replaced_order_id"] else ""
+        return f"SCHEDULED for {result['deliver_at_ist']}. Total ₹{result['total']}.{moved}"
     if result["placed"]:
         # Without the id, which Genie would read out. track_order gives it when it is needed.
         return f"PLACED. Total ₹{result['total']}."
@@ -140,16 +158,38 @@ def _place_text(result: dict) -> str:
 
 def _order_text(result: dict) -> str:
     items = ", ".join(f"{item['quantity']} x {item['name']}" for item in result["items"])
-    return (
+    text = (
         f"Order {result['order_id']} from {result['restaurant']['name']}: {result['status']}. "
         f"{items}. Total ₹{result['total']}."
     )
+    if result["deliver_at_ist"]:
+        text += f" Scheduled for {result['deliver_at_ist']}."
+    if result["is_late"]:
+        text += f" It is LATE and should arrive at {result['expected_at_ist']}: say so."
+    if result["reason"]:
+        text += f" Reason: {result['reason']}."
+    return text
+
+
+def upcoming_line(order: dict) -> str:
+    """One scheduled order, or one that could not be placed when its time came."""
+    line = f"{order['restaurant']['name']}, ₹{order['total']}, for {order['deliver_at_ist']}"
+    if order["status"] == "SCHEDULE_FAILED":
+        return f"NOT PLACED ({order['reason']}): {line}"
+    return f"{line} (order_id {order['order_id']})"
 
 
 def _history_text(result: dict) -> str:
+    lines = [
+        f"Active now: {order['restaurant']['name']}, ₹{order['total']}, {order['status']} "
+        f"(order_id {order['order_id']})"
+        for order in result["active"]
+    ]
+    lines += [f"Scheduled: {upcoming_line(order)}" for order in result["upcoming"]]
     if not result["orders"]:
-        return "No delivered orders yet, so there is no usual. Ask what they feel like."
-    lines = ["Most ordered:"]
+        lines.append("No delivered orders yet, so there is no usual. Ask what they feel like.")
+        return "\n".join(lines)
+    lines.append("Most ordered:")
     for dish in result["usual"]:
         state = "can_order: true" if dish["can_order"] else f"can_order: false ({dish['problem']})"
         lines.append(
@@ -172,7 +212,7 @@ def result_text(tool: str, result: dict, avoid: list[str]) -> str:
             return _menu_text(result, avoid)
         case "add_to_cart" | "view_cart" | "update_cart_item" | "clear_cart":
             return f"Cart: {cart_line(result)}"
-        case "preview_order":
+        case "preview_order" | "preview_new_time":
             return _preview_text(result)
         case "place_order":
             return _place_text(result)
@@ -196,6 +236,7 @@ _DOING = {
     "update_cart_item": "Changing your cart",
     "clear_cart": "Emptying your cart",
     "preview_order": "Preparing your bill",
+    "preview_new_time": "Preparing the bill for the new time",
     "place_order": "Placing your order",
     "track_order": "Checking your order",
     "cancel_order": "Cancelling your order",
@@ -242,8 +283,11 @@ def end_summary(tool: str, arguments: dict, result: dict) -> str:
             return f"Cart: {count} item{'' if count == 1 else 's'}, ₹{result['total']:,}."
         case "clear_cart":
             return "Your cart is empty."
-        case "preview_order":
-            return f"Your bill is ₹{result['total']:,}. Nothing is ordered yet."
+        case "preview_order" | "preview_new_time":
+            when = f" for {result['deliver_at_ist']}" if result["deliver_at"] else ""
+            return f"Your bill is ₹{result['total']:,}{when}. Nothing is ordered yet."
+        case "place_order" if result["status"] == "SCHEDULED":
+            return f"Order scheduled for {result['deliver_at_ist']}: ₹{result['total']:,}."
         case "place_order" if result["placed"]:
             return f"Order placed: ₹{result['total']:,}."
         case "place_order":

@@ -1,22 +1,26 @@
+import logging
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
 import anyio
 import anyio.to_thread
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session
 
 from app.agent import store
 from app.agent.llm import Model, open_model
 from app.agent.loop import Answer
 from app.api.deps import CurrentUser, RawToken, SessionDep
+from app.api.errors import Refused
 from app.api.sse import Emit, EventStream
 from app.config import get_settings
 from app.db import engine
 from app.models import utcnow
 from app.schemas import ChatIn, ChatMessageOut, ChatOut, OrderDetail
 from app.services import orders
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
@@ -26,7 +30,10 @@ CHECK_ORDER_SECONDS = 1
 async def get_model() -> AsyncIterator[Model]:
     settings = get_settings()
     if not (settings.llm_api_key or settings.groq_api_key):
-        raise HTTPException(503, "The chat needs LLM_API_KEY or GROQ_API_KEY in .env")
+        logger.error("The chat is off: set LLM_API_KEY or GROQ_API_KEY")
+        raise Refused(
+            503, "CHAT_UNAVAILABLE", "Genie is not available right now. Please try again later"
+        )
     async with open_model(settings) as model:
         yield model
 
@@ -45,16 +52,16 @@ def chat(
             session, user, body.conversation_id, body.message
         )
     except store.ChatNotFound:
-        raise HTTPException(404, "Chat not found") from None
+        raise Refused(404, "CHAT_NOT_FOUND", "This chat does not exist") from None
     except store.ChatBusy:
-        raise HTTPException(409, "Genie is still answering your last message") from None
+        raise Refused(409, "CHAT_BUSY", "Genie is still answering your last message") from None
     session.refresh(user)
     # The answer can take a minute. Do not keep a database connection for all of it.
     session.expunge_all()
     session.close()
 
     async def work(emit: Emit) -> None:
-        answer = Answer(user, conversation, message, body.confirm, model, emit)
+        answer = Answer(user, conversation, message, body.confirm, model, emit, body.deliver_at)
         await answer.run(request.app, token)
 
     # Already here, and not only in the last event, so that a client that is cut off can come back.
@@ -66,7 +73,7 @@ def get_chat(conversation_id: UUID, user: CurrentUser, session: SessionDep) -> C
     try:
         conversation = store.get_chat(session, user, conversation_id)
     except store.ChatNotFound:
-        raise HTTPException(404, "Chat not found") from None
+        raise Refused(404, "CHAT_NOT_FOUND", "This chat does not exist") from None
     pending = conversation.pending_confirmation_id
     return ChatOut(
         id=conversation.id,
@@ -112,7 +119,11 @@ def order_events(order_id: UUID, user: CurrentUser, session: SessionDep) -> Even
             sent = len(order.history)
             if order.status in orders.FINAL:
                 return
-            await anyio.sleep(CHECK_ORDER_SECONDS)
+            wait = CHECK_ORDER_SECONDS
+            if order.status == "SCHEDULED":
+                # Nothing to see until then, which can be days: do not ask the database.
+                wait = max(wait, (order.release_at - utcnow()).total_seconds())
+            await anyio.sleep(wait)
             order = await anyio.to_thread.run_sync(read)
 
     return EventStream(work)

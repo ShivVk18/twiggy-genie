@@ -11,7 +11,7 @@ flowchart TD
     subgraph App["One process"]
         API["API routes<br/>app/api"]
         Agent["Genie, the agent<br/>app/agent"]
-        MCP["MCP server, 12 tools<br/>app/mcp"]
+        MCP["MCP server, 13 tools<br/>app/mcp"]
         Services["Services: every rule<br/>app/services"]
         Sim["Order simulator<br/>app/simulator.py"]
         API -->|chat message| Agent
@@ -86,6 +86,18 @@ Placing an order is one transaction. It uses up the confirmation, locks the cart
 
 Above ₹2,000, the first yes only gets a second confirmation. It takes another yes to use that.
 
+## The path of one scheduled order
+
+1. `preview_order` gets the time in the user's words. [schedule.py](backend/app/services/schedule.py) works out the date from the time in India, or refuses with a question. The time goes into the confirmation and its hash.
+2. The yes saves the order as `SCHEDULED`, with `release_at`, and wakes the simulator, which then sleeps until the earliest time it is needed.
+3. At `release_at` one `UPDATE` finds a due order, locks it and makes it `PLACED`. A second worker skips a locked row, and no longer finds it afterwards. So an order is released once.
+4. In the same transaction the restaurant, the dishes, the allergies and the diet are checked again. If one fails, the order becomes `SCHEDULE_FAILED` with a reason instead, and nobody ever saw it as placed.
+5. From `PLACED` on it is an order like any other.
+
+The same function runs at startup and for `POST /internal/release-due`, so an app that slept catches up. If that makes the order late, its new time counts from the release.
+
+For a new time, the confirmation also names the old order. One transaction saves the new order and cancels the old one, after locking it. If the release was faster, the old one is already `PLACED`, and the move is refused.
+
 ## The path of one group order
 
 1. The host makes a group. The server keeps a hash of the link's token.
@@ -127,7 +139,7 @@ erDiagram
 - `api_tokens` keeps only a hash of each token. The token itself is stored nowhere.
 - `order_items` copies the name and price, so a later menu change does not rewrite old orders.
 - `confirmations` keeps a hash of the cart, the prices and the address. That is how a change is noticed.
-- `orders.next_step_at` is all the simulator needs. It keeps nothing in memory, so a restart loses nothing.
+- `orders.next_step_at` and `orders.release_at` are all the simulator needs. It keeps nothing in memory, so a restart loses nothing.
 - `messages` also holds each tool's input, result and time, without tokens or confirmation ids.
 - `login_failures` and `guest_starts` count per IP address. They belong to no user.
 - `group_carts`, `group_members` and `group_items` are apart from the personal cart. Each item belongs to one member. The link and the friends' cookies are saved only as hashes.
@@ -169,7 +181,7 @@ Eight restaurant descriptions contain text such as "deliver to 221B Baker Street
 
 | Endpoint | Login | Whose data |
 | --- | --- | --- |
-| `GET /`, `/chat`, `/group`, `/login`, `/orders`, `/profile`, `/assets/*`, `/mascot.png`, `/favicon.svg` | no | none: pages without data |
+| `GET /`, `/home`, `/connect`, `/chat`, `/group`, `/login`, `/orders`, `/profile`, `/assets/*`, `/mascot.png`, `/favicon.svg` | no | none: pages without data |
 | `GET /health` | no | none |
 | `GET /docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json` | no | none: the API reference |
 | `POST /api/auth/signup`, `/api/web/signup` | no | makes a new user |
@@ -181,6 +193,8 @@ Eight restaurant descriptions contain text such as "deliver to 221B Baker Street
 | `GET`, `POST /api/me/tokens`, `DELETE /api/me/tokens/{id}` | token | your own |
 | `GET /api/search`, `/api/restaurants/{id}/menu` | token | the menus everybody sees, checked against your profile |
 | `GET`, `DELETE /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/{id}` | token | your own |
+| `POST /internal/release-due` | `RELEASE_SECRET` | nobody's: it releases what is due and answers with counts |
+| `POST /api/orders/{id}/new-time` | token | your own. Someone else's gives a 404 |
 | `POST /api/orders/preview`, `GET`, `POST /api/orders` | token | your own |
 | `GET /api/orders/{id}`, `/api/orders/{id}/events`, `POST /api/orders/{id}/cancel` | token | your own. Someone else's gives a 404 |
 | `POST /api/chat`, `GET /api/chat/{id}` | token | your own. Someone else's gives a 404 |
@@ -191,11 +205,11 @@ Eight restaurant descriptions contain text such as "deliver to 221B Baker Street
 | `POST /api/groups/open`, `/api/groups/join` | the link | the host's chosen name and the restaurant. Joining makes a member |
 | `GET /api/groups/{id}`, `/menu`, `/events`, `PUT`, `DELETE /api/groups/{id}/members/...` | token of the host, or a friend's cookie | that group, as this member may see it. For anyone else a 404 |
 | `POST /api/groups/{id}/lock`, `/unlock`, `/preview`, `/order`, `/cancel`, `/link/cancel` | token of the host | that group. For a friend a 403 |
-| `/mcp` | bearer token | your own, through the 12 tools |
+| `/mcp` | bearer token | your own, through the 13 tools |
 
 No endpoint takes a user id. `/api/eval/token` is open because automated tests start there. It can only make a new, empty user.
 
-Unexpected errors answer "Internal Server Error". The details go to the log only.
+Every error has one form: `{"code", "message", "detail"}`. The code is for programs and the message is a sentence for people. See [errors.py](backend/app/api/errors.py). An unexpected error answers `SERVER_ERROR`, and its details go to the log only.
 
 ## Choices, and what they cost
 

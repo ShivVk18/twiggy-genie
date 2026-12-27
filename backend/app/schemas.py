@@ -207,6 +207,15 @@ class CartOut(BaseModel):
     eta_minutes: int | None
 
 
+class PreviewIn(Input):
+    # As people say it, such as "kal raat 8 baje", or as 2026-12-28T20:00 in India's time.
+    deliver_at: Annotated[str, StringConstraints(max_length=1000)] | None = None
+
+
+class NewTimeIn(Input):
+    deliver_at: Annotated[str, StringConstraints(max_length=1000)]
+
+
 class PreviewOut(CartOut):
     confirmation_id: str
     expires_at: datetime
@@ -214,6 +223,14 @@ class PreviewOut(CartOut):
     needs_second_confirmation: bool
     over_budget: bool
     over_budget_by: int  # rupees
+    # The time of a scheduled order, in UTC and in words for India. Empty means right away.
+    deliver_at: datetime | None = None
+    deliver_at_ist: str | None = None
+    # Set when this bill is for a new time. That order is cancelled when this one is saved.
+    replaces_order_id: UUID | None = None
+    # What can be chosen now.
+    schedule_from: datetime
+    schedule_until: datetime
 
 
 class PlaceOrderIn(Input):
@@ -227,6 +244,15 @@ class OrderOut(BaseModel):
     total: int
     address: str
     created_at: datetime
+    # Only for a scheduled order. The first two are what the user agreed to.
+    deliver_at: datetime | None = None
+    deliver_at_ist: str | None = None
+    release_at: datetime | None = None  # when the restaurant gets it
+    # When it should arrive now. Later than agreed when the order was released late.
+    expected_at: datetime | None = None
+    expected_at_ist: str | None = None
+    is_late: bool = False
+    reason: str | None = None  # why it was not placed, or was cancelled for the user
 
 
 class OrderLine(BaseModel):
@@ -282,6 +308,15 @@ class HistoryOut(BaseModel):
 
 class PlacedOut(OrderDetail):
     placed: Literal[True] = True
+    replaced_order_id: UUID | None = None  # cancelled, because this one has its new time
+
+
+class ReleasedOut(BaseModel):
+    """Only counts. Whoever calls this must not learn anything about an order."""
+
+    placed: int
+    failed: int
+    next_release_at: datetime | None
 
 
 class SecondConfirmationOut(BaseModel):
@@ -304,6 +339,8 @@ class ChatIn(Input):
     ]
     conversation_id: UUID | None = None  # left out to start a new chat
     confirm: bool = False  # true from a "Place order" button
+    # From "Now / Schedule" on the bill: show the bill again for this time, or for "now".
+    deliver_at: Annotated[str, StringConstraints(min_length=1, max_length=1000)] | None = None
 
 
 class ChatMessageOut(BaseModel):

@@ -41,5 +41,6 @@ def test_an_error_shows_no_details(client, monkeypatch):
     monkeypatch.setattr(health, "database_answers", broken)
     app.state.database_answered = False
     response = TestClient(app, raise_server_exceptions=False).get("/health")
-    assert (response.status_code, response.text) == (500, "Internal Server Error")
+    assert (response.status_code, response.json()["code"]) == (500, "SERVER_ERROR")
+    assert "secret" not in response.text
     assert app.debug is False

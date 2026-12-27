@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, Field, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     second_confirmation_above: int = Field(default=2000, ge=0)
     # How long the simulator leaves an order in each status.
     sim_step_seconds: float = Field(default=20, gt=0)
+
+    # A scheduled order is delivered at least this many minutes, and at most this many days, ahead.
+    schedule_min_minutes: int = Field(default=60, ge=1)
+    schedule_max_days: int = Field(default=7, ge=1, le=30)
+    # Protects POST /internal/release-due, which an outside timer calls. Without it, it is off.
+    release_secret: SecretStr | None = None
 
     # New guests one IP address may start in an hour.
     guests_per_hour: int = Field(default=20, ge=1)
@@ -81,6 +87,15 @@ class Settings(BaseSettings):
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8000")
     # The login cookie is sent only over HTTPS. Turn this off for http://localhost, never elsewhere.
     cookie_secure: bool = True
+
+    @field_validator("release_secret")
+    @classmethod
+    def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value():
+            return None  # RELEASE_SECRET= in .env means none, and never an empty password
+        if len(value.get_secret_value()) < 16:
+            raise ValueError("must have at least 16 characters")
+        return value
 
     @field_validator("public_host")
     @classmethod

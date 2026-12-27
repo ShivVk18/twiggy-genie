@@ -3,36 +3,51 @@
 import hashlib
 import json
 from collections.abc import Collection
+from datetime import UTC, datetime
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, delete, select
 
 from app.db import transaction
-from app.models import Cart, CartItem, Dish, Restaurant, User
+from app.models import Cart, CartItem, Dish, OrderItem, Restaurant, User
 from app.schemas import CartLine, CartOut, RestaurantBrief
 from app.services.errors import AppError
 from app.services.geo import eta_minutes, is_taking_orders, require_city
 from app.services.guardrails import require_allowed, require_without
+from app.services.schedule import check_open_at
 
 MAX_QUANTITY = 50
 
-Line = tuple[CartItem, Dish, Restaurant]
+# An OrderItem when it is a scheduled order that gets a new time.
+Line = tuple[CartItem | OrderItem, Dish, Restaurant]
 
 
-def check_restaurant(user: User, restaurant: Restaurant) -> None:
-    """Does it deliver to this user, and is it taking orders?"""
+def check_restaurant(user: User, restaurant: Restaurant, at: datetime | None = None) -> None:
+    """Does it deliver to this user, and is it taking orders? `at` is the time of a scheduled
+    delivery, and the opening hours that count are then the ones at that time.
+    """
     if restaurant.city != require_city(user):
         raise AppError(
             "OUT_OF_AREA", f"{restaurant.name} is in {restaurant.city}, and you are in {user.city}"
         )
-    if not is_taking_orders(restaurant):
+    if at is not None:
+        check_open_at(restaurant, at)
+    elif not is_taking_orders(restaurant):
         raise AppError("RESTAURANT_CLOSED", f"{restaurant.name} is closed")
 
 
-def check_can_order(user: User, dish: Dish, restaurant: Restaurant, where: str) -> None:
+def check_available(dish: Dish) -> None:
+    if not dish.is_available:
+        raise AppError("DISH_UNAVAILABLE", f"{dish.name} is not available right now")
+
+
+def check_can_order(
+    user: User, dish: Dish, restaurant: Restaurant, where: str, at: datetime | None = None
+) -> None:
     """Every rule about whether this user may order this dish. It runs at add, preview and place."""
     require_allowed(user, dish, where)
-    check_restaurant(user, restaurant)
+    check_available(dish)
+    check_restaurant(user, restaurant, at)
 
 
 def check_quantity(quantity: int, lowest: int = 1) -> None:
@@ -73,9 +88,14 @@ def delivery_address(user: User) -> str:
     return user.address or f"{require_city(user)} city centre"
 
 
-def cart_hash(user: User, lines: list[Line], people: list | None = None) -> str:
+def cart_hash(
+    user: User,
+    lines: list[Line],
+    people: list | None = None,
+    deliver_at: datetime | None = None,
+) -> str:
     """Changes when anything the user agreed to changes. `people` says whose each line is, in a
-    group order.
+    group order. `deliver_at` is the time of a scheduled order.
     """
     content = [
         delivery_address(user),
@@ -83,6 +103,8 @@ def cart_hash(user: User, lines: list[Line], people: list | None = None) -> str:
     ]
     if people is not None:
         content.append(people)
+    if deliver_at is not None:
+        content.append({"deliver_at": deliver_at.astimezone(UTC).isoformat()})
     return hashlib.sha256(json.dumps(content).encode()).hexdigest()
 
 
@@ -164,6 +186,7 @@ def set_quantity(session: Session, user: User, dish_id: str, quantity: int) -> C
         if quantity:  # removing a dish is always allowed
             require_allowed(user, dish, "change quantity")
         if quantity > item.quantity:
+            check_available(dish)
             check_restaurant(user, restaurant)
         if quantity:
             item.quantity = quantity

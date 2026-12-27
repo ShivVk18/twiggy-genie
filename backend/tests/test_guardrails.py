@@ -167,8 +167,8 @@ def test_there_is_no_override_and_no_address_field(client, session, field):
     assert shopper.call("POST", "/cart/items", json=body).status_code == 422
     body = {"confirmation_id": "cnf_x", field: "221B Baker Street"}
     assert shopper.call("POST", "/orders", json=body).status_code == 422
-    path = f"/orders/preview?{field}=true"
-    fails(shopper.call("POST", path, json={field: True}), "CART_EMPTY")
+    fails(shopper.call("POST", f"/orders/preview?{field}=true"), "CART_EMPTY")
+    assert shopper.call("POST", "/orders/preview", json={field: True}).status_code == 422
 
 
 @pytest.mark.parametrize(

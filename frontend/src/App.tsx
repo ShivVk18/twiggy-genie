@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react'
 import { Nav } from '@/components/nav'
+import { About } from '@/components/sections/about'
 import { Ask } from '@/components/sections/ask'
 import { Closing } from '@/components/sections/closing'
 import { Confirm } from '@/components/sections/confirm'
@@ -18,6 +19,7 @@ export default function App() {
         <Nav />
         <main className="relative isolate">
           <Opening onAsk={(text) => { leaveRequest(text); location.assign('/chat') }} />
+          <About />
           <Ask />
           <Safety />
           <Confirm />

@@ -4,18 +4,20 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { clock, rupees } from '../format'
 import type { Order, Status } from '../types'
-import { useOrder } from '../use-order'
+import { isFinal, useOrder } from '../use-order'
 
 const STEPS: [Status, string][] = [
   ['PLACED', 'Placed'], ['ACCEPTED', 'Accepted'], ['PREPARING', 'Preparing'], ['OUT_FOR_DELIVERY', 'Out for delivery'], ['DELIVERED', 'Delivered'],
 ]
-export const STATUS_NAMES: Record<Status, string> = { ...(Object.fromEntries(STEPS) as Record<Status, string>), CANCELLED: 'Cancelled' }
-const CAN_CANCEL = new Set<Status>(['PLACED', 'ACCEPTED'])
+export const STATUS_NAMES: Record<Status, string> = { ...(Object.fromEntries(STEPS) as Record<Status, string>), SCHEDULED: 'Scheduled', SCHEDULE_FAILED: 'Not placed', CANCELLED: 'Cancelled' }
+const CAN_CANCEL = new Set<Status>(['SCHEDULED', 'PLACED', 'ACCEPTED'])
 
 export function Steps({ status: of, history }: Pick<Order, 'status' | 'history'>) {
   const at = new Map(history.map((h) => [h.status, h.created_at]))
-  // A cancelled order shows only what happened to it.
-  const steps = of === 'CANCELLED' ? history.map((h) => [h.status, STATUS_NAMES[h.status]] as const) : STEPS
+  // An order that ended early shows only what happened to it.
+  const happened = history.map((h): [Status, string] => [h.status, STATUS_NAMES[h.status]])
+  const all: [Status, string][] = at.has('SCHEDULED') ? [['SCHEDULED', STATUS_NAMES.SCHEDULED], ...STEPS] : STEPS
+  const steps = of === 'CANCELLED' || of === 'SCHEDULE_FAILED' ? happened : all
   return (
     <ol className="mt-5">
       {steps.map(([status, name], i) => {
@@ -48,6 +50,9 @@ export function OrderCard({ id, live, plain, onChange }: { id: string; live: boo
       <p className="mt-1 text-[0.9375rem] break-words text-muted-foreground">
         {order.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}. {rupees(order.total)} to {order.address}
       </p>
+      {order.deliver_at_ist && <p className="mt-3 font-medium" data-deliver-at>For {order.deliver_at_ist}</p>}
+      {order.is_late && !isFinal(order.status) && <p className="mt-1" data-late>The restaurant got this order late. It should arrive around {order.expected_at_ist}.</p>}
+      {order.reason && <p className="mt-1" data-reason>{order.status === 'SCHEDULE_FAILED' ? `This order was not placed. ${order.reason}.` : `${order.reason}.`}</p>}
       <Steps status={order.status} history={order.history} />
       {!connected && <p className="mt-4 text-[0.9375rem]">Connection lost. Reconnecting…</p>}
       {problem && <p role="alert" className="mt-4 text-[0.9375rem]">{problem}</p>}

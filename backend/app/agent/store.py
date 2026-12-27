@@ -1,6 +1,6 @@
 """Saved chats. After a restart, everything Genie needs is here."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlmodel import Session, col, or_, select, update
@@ -75,6 +75,11 @@ def stay_busy(session: Session, conversation_id: UUID) -> None:
     _change(session, conversation_id, busy_until=utcnow() + BUSY_FOR)
 
 
+def keep_time(session: Session, conversation_id: UUID, deliver_at: datetime | None) -> None:
+    """The delivery time of the cart's last bill. None is right away."""
+    _change(session, conversation_id, deliver_at=deliver_at)
+
+
 def save_preview(session: Session, conversation_id: UUID, confirmation: str, message: int) -> None:
     _change(
         session,
@@ -145,7 +150,10 @@ def has_ordered(session: Session, conversation_id: UUID) -> bool:
     statement = select(Message.id).where(
         Message.conversation_id == conversation_id,
         Message.tool_name == "place_order",
-        col(Message.content).startswith("PLACED"),
+        or_(
+            col(Message.content).startswith("PLACED"),
+            col(Message.content).startswith("SCHEDULED"),
+        ),
     )
     return session.exec(statement.limit(1)).first() is not None
 

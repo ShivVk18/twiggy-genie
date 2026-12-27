@@ -10,12 +10,13 @@ from collections.abc import Iterator
 from typing import Annotated, Literal
 
 import httpx2
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session
 
 from app.api.deps import CurrentUser, SessionDep
+from app.api.errors import Refused
 from app.config import get_settings
 from app.db import transaction
 from app.models import VoiceLine
@@ -145,7 +146,7 @@ def speak(body: SpeakIn, user: CurrentUser, session: SessionDep, voice: VoiceDep
     """
     text = spoken.say_for(session, user, body.message_id)
     if text is None:
-        raise HTTPException(404, "Message not found")
+        raise Refused(404, "MESSAGE_NOT_FOUND", "This message does not exist")
     if not text:
         return Response(status_code=204)
     make = _line if text in spoken.LINES.values() else _make

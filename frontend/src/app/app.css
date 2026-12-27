@@ -3,6 +3,8 @@
 
 html.app { background: var(--ivory); }
 html.app body { min-height: 100dvh; }
+/* Room for the rail, on every page that has one. */
+html.app body:has([data-rail]) { padding-left: 6.5rem; }
 
 @keyframes genie-in {
   from { opacity: 0; transform: translateY(6px); }

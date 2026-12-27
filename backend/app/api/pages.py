@@ -1,15 +1,22 @@
 """The website: the files that `npm run build` makes in frontend/dist."""
 
-from fastapi import APIRouter, FastAPI, HTTPException
+import logging
+
+from fastapi import APIRouter, FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
+from app.api.errors import Refused
 from app.config import BACKEND_DIR
+
+logger = logging.getLogger(__name__)
 
 DIST = BACKEND_DIR.parent / "frontend" / "dist"
 LANDING = {"/": "index.html"}
-APP = dict.fromkeys(("/chat", "/login", "/orders", "/profile", "/group"), "app.html")
+APP = dict.fromkeys(
+    ("/home", "/chat", "/login", "/orders", "/profile", "/group", "/connect"), "app.html"
+)
 FILES = {"/mascot.png": "mascot.png", "/favicon.svg": "favicon.svg"}
 
 PAGE_HEADERS = {
@@ -41,7 +48,12 @@ def _serve(name: str, headers: dict[str, str]):
     def page() -> FileResponse:
         file = DIST / name
         if not file.is_file():
-            raise HTTPException(503, "The website is not built. In frontend/: npm run build")
+            logger.error("The website is not built. In frontend/: npm run build")
+            raise Refused(
+                503,
+                "WEBSITE_UNAVAILABLE",
+                "The website is not available right now. Please try again later",
+            )
         return FileResponse(file, headers=headers)
 
     return page

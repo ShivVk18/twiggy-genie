@@ -26,6 +26,14 @@ NEXT_STEP = {
     "CART_CHANGED": "Call preview_order, show the user the new bill and ask again.",
     "CANNOT_CANCEL": "Tell the user it is too late to cancel.",
     "INVALID_MOVE": "Call track_order to see the order's status.",
+    "DISH_UNAVAILABLE": "Offer the user a different dish.",
+    "SCHEDULE_UNCLEAR": "Ask the user exactly this, and do not choose for them.",
+    "SCHEDULE_PAST": "Tell the user, and ask for another time.",
+    "SCHEDULE_TOO_SOON": "Tell the user. Offer a later time, or the order right away.",
+    "SCHEDULE_TOO_FAR": "Tell the user, and ask for an earlier time.",
+    "SCHEDULE_CLOSED": "Tell the user the opening hours, and ask for another time.",
+    "CANNOT_RESCHEDULE": "Tell the user. If it can still be cancelled, offer that. Only after they "
+    "agree, call cancel_order, add the dishes again and call preview_order with the new time.",
 }
 
 

@@ -579,7 +579,7 @@ def test_sign_up_profile_log_out_log_in(site, session):
     page.get_by_label("Email").fill("asha@example.com")
     page.get_by_label("Password").fill("wrong one")
     page.get_by_role("tabpanel").get_by_role("button", name="Log in").click()
-    expect(page.get_by_role("alert")).to_contain_text("Wrong email or password")
+    expect(page.get_by_role("alert")).to_contain_text("The email or password is incorrect.")
     page.get_by_label("Password").fill("long enough")
     page.get_by_role("tabpanel").get_by_role("button", name="Log in").click()
     expect(page.get_by_role("heading", name="Hello Asha. What are you craving?")).to_be_visible()

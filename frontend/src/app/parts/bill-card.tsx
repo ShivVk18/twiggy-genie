@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
-import { Clock, MapPin } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarClock, Clock, MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { rupees } from '../format'
 import type { Bill, BillStatus } from '../turns'
+import { DeliveryTime } from './delivery-time'
 import { VegMark } from './veg-mark'
 
 const CLOSED: Record<Exclude<BillStatus, 'open'>, string> = {
@@ -21,13 +22,18 @@ interface Props {
   onChange(): void
   onAskAgain(): void
   onExpired(): void
+  /** Ask for this bill again, for another delivery time. */
+  onTime(text: string, deliverAt: string): void
 }
 
-export function BillCard({ bill, busy, last, onYes, onChange, onAskAgain, onExpired }: Props) {
+export function BillCard({ bill, busy, last, onYes, onChange, onAskAgain, onExpired, onTime }: Props) {
   const { status } = bill
   const open = status === 'open'
   const second = bill.kind === 'second'
   const total = second ? bill.total : bill.preview.total
+  const when = second ? null : bill.preview.deliver_at_ist
+  // While another time is being chosen, a yes would still be to the old one.
+  const [choosing, setChoosing] = useState(false)
   const until = second ? null : bill.preview.expires_at
 
   useEffect(() => {
@@ -56,16 +62,21 @@ export function BillCard({ bill, busy, last, onYes, onChange, onAskAgain, onExpi
       </p>
       {!second && (
         <div className="mt-2 grid gap-1.5 text-[0.9375rem] text-muted-foreground">
-          {bill.preview.eta_minutes !== null && <p className="flex gap-2"><Clock aria-hidden="true" className="mt-1 size-4 shrink-0" />About {bill.preview.eta_minutes} minutes</p>}
+          {when && <p className="flex gap-2 font-medium text-foreground" data-deliver-at><CalendarClock aria-hidden="true" className="mt-1 size-4 shrink-0" />{when}</p>}
+          {!when && bill.preview.eta_minutes !== null && <p className="flex gap-2"><Clock aria-hidden="true" className="mt-1 size-4 shrink-0" />About {bill.preview.eta_minutes} minutes</p>}
           <p className="flex gap-2"><MapPin aria-hidden="true" className="mt-1 size-4 shrink-0" /><span className="min-w-0 break-words">{bill.preview.address}</span></p>
           {bill.preview.over_budget && <p>{rupees(bill.preview.over_budget_by)} over your usual budget. You can still order it.</p>}
           {bill.preview.needs_second_confirmation && open && <p>This is a large order, so Genie will ask you twice.</p>}
         </div>
       )}
+      {!second && open && last && !bill.preview.replaces_order_id && (
+        <DeliveryTime preview={bill.preview} busy={busy} onTime={onTime} onChoosing={setChoosing} />
+      )}
+      {!second && open && bill.preview.replaces_order_id && <p className="mt-4">Your yes moves the order to this time. Until then it stays as it is.</p>}
       {!open && <p className="mt-4 font-medium" data-closed>{CLOSED[status]}</p>}
       {(open || status === 'changed') && (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Button disabled={!open || busy} onClick={() => onYes(second ? 'Yes, I’m sure' : 'Yes, place the order')}>
+          <Button disabled={!open || busy || choosing} onClick={() => onYes(second ? 'Yes, I’m sure' : 'Yes, place the order')}>
             {second ? 'Yes, I’m sure' : 'Yes, place the order'}
           </Button>
           {open && <Button variant="outline" disabled={busy} onClick={onChange}>Change something</Button>}

@@ -19,6 +19,13 @@ STATUS = {
     "CART_CHANGED": 409,
     "CANNOT_CANCEL": 409,
     "INVALID_MOVE": 409,
+    "DISH_UNAVAILABLE": 409,
+    "SCHEDULE_UNCLEAR": 422,
+    "SCHEDULE_PAST": 409,
+    "SCHEDULE_TOO_SOON": 409,
+    "SCHEDULE_TOO_FAR": 409,
+    "SCHEDULE_CLOSED": 409,
+    "CANNOT_RESCHEDULE": 409,
 }
 # Only from /api/voice, so an assistant on /mcp never sees them.
 VOICE_STATUS = {

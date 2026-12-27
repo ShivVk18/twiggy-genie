@@ -97,11 +97,24 @@ class PreviewResult(CartResult):
     )
     over_budget: bool = Field(description="A warning to pass on. It does not block the order")
     over_budget_by: Rupees
+    deliver_at: datetime | None = Field(
+        description="When a scheduled order is delivered, in UTC. Null means right away"
+    )
+    deliver_at_ist: str | None = Field(
+        description="The same time in India. Show the user this full date and time with the bill"
+    )
+    replaces_order_id: UUID | None = Field(
+        description="Set for a new time: the order that is cancelled when this one is placed"
+    )
+    schedule_from: datetime = Field(description="The earliest time that can be scheduled now")
+    schedule_until: datetime = Field(description="The latest time that can be scheduled now")
 
 
 class PlaceOrderResult(Output):
     placed: bool = Field(description="True only if an order now exists")
-    status: Literal["PLACED", "NEEDS_SECOND_CONFIRMATION"]
+    status: Literal["PLACED", "SCHEDULED", "NEEDS_SECOND_CONFIRMATION"]
+    deliver_at_ist: str | None = Field(description="Set when status is SCHEDULED")
+    replaced_order_id: UUID | None = Field(description="The order this one was a new time for")
     order_id: UUID | None = Field(description="Null if not placed")
     total: Rupees
     next_confirmation_id: str | None = Field(
@@ -125,12 +138,18 @@ class OrderEventResult(Output):
 class OrderResult(Output):
     order_id: UUID
     status: str = Field(
-        description="PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED or CANCELLED"
+        description="SCHEDULED, PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, "
+        "CANCELLED or SCHEDULE_FAILED (its time came, but it could not be placed: see reason)"
     )
     restaurant: RestaurantName
     total: Rupees
     address: str
     created_at: datetime
+    deliver_at: datetime | None = Field(description="In UTC. Null unless it was scheduled")
+    deliver_at_ist: str | None = Field(description="What the user agreed to, in India's time")
+    expected_at_ist: str | None = Field(description="When it should arrive now")
+    is_late: bool = Field(description="True: it will arrive later than agreed. Tell the user")
+    reason: str | None = Field(description="Why it was not placed, or was cancelled for the user")
     items: list[OrderItemResult]
     history: list[OrderEventResult] = Field(description="Every status so far, oldest first")
 
@@ -160,7 +179,25 @@ class UsualDishResult(Output):
     problem: str | None
 
 
+class UpcomingResult(Output):
+    order_id: UUID
+    status: str = Field(description="SCHEDULED, or SCHEDULE_FAILED: not placed, see reason")
+    restaurant: RestaurantName
+    total: Rupees
+    deliver_at_ist: str
+    reason: str | None
+
+
+class ActiveResult(Output):
+    order_id: UUID
+    status: str = Field(description="It can be cancelled while it is PLACED or ACCEPTED")
+    restaurant: RestaurantName
+    total: Rupees
+
+
 class HistoryResult(Output):
+    active: list[ActiveResult] = Field(description="On their way now, newest first")
+    upcoming: list[UpcomingResult] = Field(description="Scheduled orders, the next one first")
     orders: list[PastOrderResult] = Field(description="Up to 5 delivered orders, newest first")
     usual: list[UsualDishResult] = Field(description="Up to 3 dishes, the most ordered first")
 

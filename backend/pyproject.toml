@@ -45,3 +45,7 @@ extend-exclude = ["dataset"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "DTZ"]
+
+[tool.ruff.lint.per-file-ignores]
+# A table of cases, one on each line.
+"evals/golden/cases.py" = ["E501"]

@@ -89,6 +89,24 @@ def test_not_a_clear_yes(message):
         ("something with peanuts", []),
         ("no eggplant", []),
         ("allergic to mushrooms", []),
+        # Misspelled
+        ("I am alergic to peenuts. One lemon rice please", ["peanut"]),
+        ("mungfalli se alergy hai, ek lemon rice", ["peanut"]),
+        ("allergc to pinuts and shelfish", ["peanut", "shellfish"]),
+        ("i have a dariy alergy", ["dairy"]),
+        ("intollerant to glutan", ["gluten"]),
+        ("no penuts, no cashws", ["peanut", "tree_nut"]),
+        ("allergic to pea nuts", ["peanut"]),
+        ("kajoo se elergy hai", ["tree_nut"]),
+        ("ande se alargy hai", ["egg"]),
+        ("I'm not alergic to peenuts", []),
+        ("something with peenuts", []),
+        # Real words that look like an allergen
+        ("no carbs, no oysters, no plants", []),
+        ("allergic to mutter", []),
+        ("no batter, no heat, no meat", []),
+        ("isko badal mat, bada mat bhejo", []),
+        ("without doodhi", []),
     ],
 )
 def test_allergies_said_in_chat(message, expected):

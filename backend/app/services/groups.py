@@ -51,6 +51,7 @@ from app.schemas import (
 )
 from app.services.cart import (
     cart_hash,
+    check_available,
     check_can_order,
     check_quantity,
     check_restaurant,
@@ -558,6 +559,7 @@ def _checked_lines(session: Session, group: GroupCart, host: User, where: str) -
     if not lines:
         raise AppError("GROUP_EMPTY", "Nobody has added anything yet")
     for _, dish, _, member in lines:
+        check_available(dish)
         eater = _eater(member, host)
         verdict = check_dish(eater, dish)
         if not verdict.allowed:

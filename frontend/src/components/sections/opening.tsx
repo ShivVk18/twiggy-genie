@@ -14,7 +14,7 @@ export function Opening({ onAsk }: { onAsk(text: string): void }) {
         <motion.div initial={{ y: 14 }} animate={{ y: 0 }} transition={{ duration: 0.6, ease: [0.2, 0.7, 0.2, 1] }} className="order-2 flex min-w-0 flex-col gap-5 lg:order-1 lg:gap-7">
           <h1 id="top-title" tabIndex={-1}>Order dinner in one sentence</h1>
           <p className="max-w-[40ch] text-lg text-muted-foreground lg:text-xl">
-            Twiggy Genie orders food for you inside Claude, ChatGPT, Gemini or Twiggy’s own chat.
+            Twiggy Genie orders food for you in our own chat, or inside Claude, Codex, Cursor and other assistants.
           </p>
           <form
             className="flex w-full max-w-xl flex-col gap-3 sm:flex-row"

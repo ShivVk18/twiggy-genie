@@ -66,7 +66,7 @@ export function SignInPage({ note, onEnter }: { note: string; onEnter(me: Me): v
     <div className="grid min-h-dvh lg:grid-cols-2">
       <header className="on-dark flex items-center gap-4 bg-background px-4 py-4 text-foreground sm:px-6 lg:flex-col lg:items-start lg:justify-between lg:p-12">
         <a href="/" className="order-2 rounded-lg text-xl font-medium tracking-tight lg:order-none">Twiggy Genie</a>
-        <div className="relative aspect-square w-16 lg:w-full lg:max-w-md lg:self-center">
+        <div className="relative aspect-square w-16 lg:w-full lg:max-w-64 lg:self-center">
           <div className="absolute inset-[7%] rounded-full bg-disc" />
           <img src="/mascot.png" width={960} height={960} alt="" className="relative size-full" />
         </div>

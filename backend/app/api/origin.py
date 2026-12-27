@@ -2,8 +2,9 @@
 
 from urllib.parse import urlsplit
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 
+from app.api.errors import Refused
 from app.config import get_settings
 
 
@@ -20,4 +21,4 @@ def _is_ours(origin: str) -> bool:
 def require_our_origin(request: Request) -> None:
     """Browsers put the page's site in Origin, and no page can fake it. Missing is refused too."""
     if not _is_ours(request.headers.get("origin", "")):
-        raise HTTPException(403, "This request did not come from our website")
+        raise Refused(403, "WRONG_ORIGIN", "This request did not come from our website")

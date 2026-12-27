@@ -1,8 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session
 
+from app.api.errors import Refused
 from app.db import get_session
 from app.services.health import database_answers
 
@@ -19,6 +20,6 @@ def health(request: Request, session: Annotated[Session, Depends(get_session)]) 
     state = request.app.state
     if not getattr(state, "database_answered", False):
         if not database_answers(session):
-            raise HTTPException(status_code=503, detail="database unavailable")
+            raise Refused(503, "DATABASE_UNAVAILABLE", "The database is not available")
         state.database_answered = True
     return {"status": "ok"}

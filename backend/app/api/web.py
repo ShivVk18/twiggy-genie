@@ -3,10 +3,11 @@
 The cookie is HttpOnly, so no script can read it, not even one that got into our page.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.auth import checked_login, checked_signup
 from app.api.deps import COOKIE, RawToken, SessionDep, client_ip
+from app.api.errors import Refused
 from app.api.me import me_out
 from app.api.origin import require_our_origin
 from app.config import get_settings
@@ -50,9 +51,10 @@ def guest(body: GuestIn, request: Request, session: SessionDep, response: Respon
     try:
         token, user = auth.create_guest(session, body.model_dump(), client_ip(request))
     except TooManyGuests:
-        raise HTTPException(
+        raise Refused(
             429,
-            "Too many guests from your network. Try again in an hour, or sign up",
+            "TOO_MANY_GUESTS",
+            "Too many guests from your network. Please try again in an hour, or create an account",
             headers={"Retry-After": str(int(GUEST_WINDOW.total_seconds()))},
         ) from None
     _remember(response, token, "guest")

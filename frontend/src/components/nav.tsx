@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { goTo } from '@/mascot/engine'
 import { useMascot } from '@/mascot/store'
 
-const LINKS = ['Ask', 'Safety', 'Confirm', 'Track', 'Connect']
+const LINKS = ['About', 'Ask', 'Safety', 'Confirm', 'Track', 'Connect']
 
 export function Nav() {
   const [open, setOpen] = useState(false)

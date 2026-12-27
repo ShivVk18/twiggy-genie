@@ -110,7 +110,7 @@ class Friend(Host):
 
 @pytest.fixture
 def host(client, session):
-    shopper = Host(client, session, budget=432)
+    shopper = Host(client, session, budget=987654)
     shopper.call("PATCH", "/me/profile", json={"address": SECRET_ADDRESS})
     return shopper.start()
 
@@ -399,7 +399,7 @@ def test_the_hosts_own_profile_counts_for_the_host(host, session):
     fails(host.put(dish.id, 2), "ALLERGEN_BLOCKED")
     response = host.do("lock")
     fails(response, "GROUP_ITEM_BLOCKED")
-    assert response.json()["message"] == f"{dish.name} is blocked for Asha"
+    assert response.json()["message"] == f"{dish.name} is blocked for Asha."
 
 
 def test_all_is_checked_again_and_the_person_and_dish_are_named(host, session):
@@ -415,7 +415,7 @@ def test_all_is_checked_again_and_the_person_and_dish_are_named(host, session):
         host.do("preview"),
     ):
         fails(response, "GROUP_ITEM_BLOCKED")
-        assert response.json()["message"] == f"{dish.name} is blocked for Rahul"
+        assert response.json()["message"] == f"{dish.name} is blocked for Rahul."
     assert count(session, Order) == 0
 
     def blocked(who):
@@ -595,7 +595,7 @@ def test_a_friend_never_sees_what_is_the_hosts(url, host, session):
     everything = "\n".join(seen)
     user = host.user
     secrets = [
-        *(SECRET_ADDRESS, "Hidden Lane", user.email, user.name, str(user.id), "432"),
+        *(SECRET_ADDRESS, "Hidden Lane", user.email, user.name, str(user.id), "987654"),
         *(str(user.lat), str(user.lng), past["id"], order_id, bill["confirmation_id"]),
         *("gate code", "cnf_", "eta_minutes", "budget", "address", "email", "eggetarian", "jain"),
     ]

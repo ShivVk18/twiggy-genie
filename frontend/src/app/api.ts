@@ -50,19 +50,18 @@ export async function call<T>(path: string, options?: Options): Promise<T> {
 
 async function problem(path: string, response: Response) {
   const answer = await response.json().catch(() => ({}))
-  const said: unknown = answer.message ?? answer.detail
-  const first = Array.isArray(said) ? String(said[0]?.msg ?? '').replace(/^Value error, /, '') : null
-  const message = typeof said === 'string' ? said : first || 'That did not work. Please try again.'
+  // Always a whole sentence, unless something between us and the server answered instead of it.
+  const message = typeof answer.message === 'string' ? answer.message : 'That did not work. Please try again.'
   if (response.status === 401 && !path.startsWith('/api/web/')) {
     expired.dispatchEvent(new Event('expired'))
     return new ApiError('expired', EXPIRED)
   }
-  if (response.status === 503 && answer.code) return new ApiError('server', `${message}.`, answer.code)
+  if (response.status === 503 && answer.code) return new ApiError('server', message, answer.code)
   if (response.status === 503) return new ApiError('server', 'Genie is not available right now. Please try again later.')
   if (response.status >= 500) return new ApiError('server', 'Something went wrong on our side. Please try again.')
-  if (response.status === 429) return new ApiError('limit', `${message}.`)
-  if (response.status === 409 && !answer.code && path === '/api/chat') return new ApiError('busy', `${message}. Wait for it, then send again.`)
-  return new ApiError('refused', /[.!?]$/.test(message) ? message : `${message}.`, answer.code ?? null, response.status)
+  if (response.status === 429) return new ApiError('limit', message)
+  if (answer.code === 'CHAT_BUSY') return new ApiError('busy', `${message} Wait for it, then send again.`)
+  return new ApiError('refused', message, answer.code ?? null, response.status)
 }
 
 export const explain = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Please try again.')

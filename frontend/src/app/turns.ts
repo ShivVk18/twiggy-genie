@@ -33,11 +33,14 @@ export interface Turn {
   parts: Part[]
   bill?: Bill
   orderId?: string
+  /** The order waits for its time, so "Order placed" would be wrong. */
+  scheduled?: boolean
   problem?: { code: string; message: string }
   /** Genie did not finish. stopped: by the user. */
   cut?: 'stopped' | 'lost'
 }
 
+const PREVIEWS = new Set(['preview_order', 'preview_new_time'])
 const CHANGES_CART = new Set(['add_to_cart', 'update_cart_item', 'clear_cart'])
 
 export const newTurn = (id: string, said: string, confirm = false): Turn => ({ id, said, confirm, parts: [] })
@@ -88,7 +91,7 @@ export function apply(turns: Turn[], { event, data }: ChatEvent): Turn[] {
     case 'preview':
       return change({ bill: { kind: 'first', status: 'open', preview: data } }, moveBills(turns, ['open'], 'old'))
     case 'order_placed':
-      return change({ orderId: data.order_id }, moveBills(turns, ['open'], 'answered'))
+      return change({ orderId: data.order_id, scheduled: data.status === 'SCHEDULED' }, moveBills(turns, ['open'], 'answered'))
     case 'error':
       return change({ problem: data })
     case 'done':
@@ -112,9 +115,14 @@ export function fromSaved(chat: SavedChat): Turn[] {
       const call = { id: `m${m.id}`, tool: m.tool!, summary: m.content }
       turns = apply(turns, { event: 'tool_start', data: { ...call, input: m.input } })
       turns = apply(turns, { event: 'tool_end', data: { ...call, ok: m.ok, code: m.code, result: m.result, ms: m.ms ?? 0 } })
-      if (m.ok && m.tool === 'preview_order') turns = apply(turns, { event: 'preview', data: m.result as unknown as Preview })
+      if (m.ok && PREVIEWS.has(m.tool!)) turns = apply(turns, { event: 'preview', data: m.result as unknown as Preview })
       if (m.ok && m.tool === 'place_order' && m.result?.placed) {
-        turns = apply(turns, { event: 'order_placed', data: { order_id: String(m.result.order_id), total: Number(m.result.total) } })
+        turns = apply(turns, { event: 'order_placed', data: {
+          order_id: String(m.result.order_id),
+          total: Number(m.result.total),
+          status: m.result.status === 'SCHEDULED' ? 'SCHEDULED' : 'PLACED',
+          replaced_order_id: m.result.replaced_order_id ? String(m.result.replaced_order_id) : null,
+        } })
       }
     }
   }
@@ -125,6 +133,10 @@ export function fromSaved(chat: SavedChat): Turn[] {
 
 export const replyText = (turn: Turn) =>
   turn.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n')
+
+/** The time that was asked for cannot be used, and there is no bill to choose another one on. */
+export const timeRefused = (turn: Turn) =>
+  !turn.bill && !turn.orderId && turn.parts.findLast((p) => p.kind === 'tool' && p.tool === 'preview_order' && p.ok === false && !!p.code?.startsWith('SCHEDULE_')) !== undefined
 
 /** Repeating is safe only when nothing new was shown or ordered that a yes could now mean. */
 export const canRetry = (turn: Turn) => !!(turn.problem || turn.cut) && !turn.bill && !turn.orderId

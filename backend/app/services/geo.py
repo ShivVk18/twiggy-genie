@@ -33,13 +33,16 @@ def eta_minutes(user: User, restaurant: Restaurant, prep_minutes: int) -> int | 
     return ceil(prep_minutes + km / get_settings().delivery_speed_kmh * 60)
 
 
-def is_taking_orders(restaurant: Restaurant, now: datetime | None = None) -> bool:
-    if not restaurant.is_open:
-        return False
-    if not get_settings().enforce_open_hours:
-        return True
-    clock = (now or utcnow()).astimezone(INDIA).time()
+def in_open_hours(restaurant: Restaurant, moment: datetime) -> bool:
+    """Do its opening hours cover this moment? closes_at itself is already closed."""
+    clock = moment.astimezone(INDIA).time()
     opens, closes = restaurant.opens_at, restaurant.closes_at
     if opens < closes:
         return opens <= clock < closes
     return clock >= opens or clock < closes  # passes midnight, such as 18:00 to 02:00
+
+
+def is_taking_orders(restaurant: Restaurant, now: datetime | None = None) -> bool:
+    if not restaurant.is_open:
+        return False
+    return not get_settings().enforce_open_hours or in_open_hours(restaurant, now or utcnow())

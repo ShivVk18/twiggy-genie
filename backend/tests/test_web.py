@@ -151,7 +151,7 @@ def test_the_session_is_not_in_the_api_docs_or_logs(web, caplog):
 
 def test_pages_and_mcp_live_on_one_site(url, built):
     site = url.removesuffix("/mcp")
-    for path in ("/", "/chat", "/login", "/orders", "/profile"):
+    for path in ("/", "/home", "/connect", "/chat", "/login", "/orders", "/profile"):
         page = httpx2.get(site + path)
         assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
         assert "script-src" not in page.headers["content-security-policy"]  # default-src: self

@@ -11,6 +11,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
@@ -31,24 +32,27 @@ from app.agent.tools import (
     GROUP_TOOL_FOR_MODEL,
     HIDDEN_INPUTS,
     MOST_SEARCH_RESULTS,
-    cart_line,
+    bill_line,
     end_summary,
     failed_summary,
     for_model,
     result_text,
     start_summary,
+    upcoming_line,
     without_secrets,
 )
 from app.agent.yes import is_clear_yes
 from app.config import get_settings
 from app.db import engine
-from app.models import Conversation, Message, User
-from app.services import groups
+from app.models import Conversation, Message, User, utcnow
+from app.services import groups, orders, schedule
 
 logger = logging.getLogger(__name__)
 
 MOST_MODEL_CALLS = 8
 MOST_TOOLS_AT_ONCE = 5
+MOST_UPCOMING = 5  # scheduled orders the model is told about
+PREVIEWS = {"preview_order", "preview_new_time"}
 
 # Only a name: see connect(). It has a port because /mcp allows localhost only with one.
 IN_APP_URL = "http://localhost:8000/mcp"
@@ -104,10 +108,13 @@ async def connect(app: Any, token: str) -> AsyncIterator[Client]:
 
 
 _CLAIM = re.compile(
-    r"\border(?:'s| is| has been| was)?(?: now| already| successfully)* (?:placed|confirmed)\b"
-    r"|\bi(?:'ve| have)?(?: just| now)? (?:placed|ordered)\b"
+    r"\border(?:'s| is| has been| was)?(?: now| already| successfully)* "
+    r"(?:placed|confirmed|scheduled|booked)\b"
+    r"|\bi(?:'ve| have)?(?: just| now)? (?:placed|ordered|scheduled|booked)\b"
     r"|\border (?:place )?(?:ho ga?ya|kar diya)\b"
 )
+# With a bill for later, "yes, now" is not a yes to that bill.
+_RIGHT_AWAY = re.compile(r"\b(?:now|abhi|jaldi)\b|अभी")
 _NO_CLAIM = re.compile(r"\b(?:not|once|after|when|if|before|until|will|nahi|yet)\b|n't|\?")
 
 
@@ -170,12 +177,17 @@ class Answer:
         confirm: bool,
         model: Model,
         emit: Emit,
+        deliver_at: str | None = None,
     ) -> None:
         self.user = user
         self.chat = chat
         self.message = message
         self.model = model
         self.emit = emit
+        self.confirm = confirm
+        self.chosen_time = deliver_at  # with the button on the bill, and not in words
+        # The time this message asks for has to reach a bill, whatever the model does.
+        self.wants_time = schedule.asks_for_later(message.content)
         self.said_yes = confirm or is_clear_yes(message.content)
         self.may_order = (
             self.said_yes
@@ -191,6 +203,9 @@ class Answer:
         self.saw_orders = False
         self.hosts_group = False
         self.group_answer: str | None = None
+        self.upcoming: list[dict[str, Any]] = []
+        self.moving = False  # showed a bill for a new time, and nothing has moved yet
+        self.user_words: list[str] = [message.content]
         self.mistakes: set[str] = set()
         self.messages: list[dict] = []
         self.reply_id: int | None = None  # the last text, which can be read aloud
@@ -258,7 +273,16 @@ class Answer:
         self.cart = cart.structured_content
         self.ordered_before = await _db(store.has_ordered, self.chat.id)
         self.hosts_group = await _db(groups.hosting, self.user) is not None
+        if self.chosen_time:
+            await self._bill_for(self.chosen_time)
+            return
+        if self.may_order and not self.confirm and _RIGHT_AWAY.search(self.message.content.lower()):
+            bill = await _db(orders.pending_bill, self.chat.pending_confirmation_id)
+            self.may_order = bill is not None and bill.deliver_at is None
+        coming = await _db(orders.upcoming_orders, self.user)
+        self.upcoming = [order.model_dump(mode="json") for order in coming][:MOST_UPCOMING]
         rows = await _db(store.recent_messages, self.chat.id)
+        self.user_words += [row.content for row in rows if row.role == "user"]
         offer = [] if self.chat.allergy_offer_made else self.unsaved
         self.messages = [
             {
@@ -270,6 +294,8 @@ class Answer:
                     self.message.content,
                     self.may_order,
                     self.hosts_group,
+                    schedule.in_words(self._time) if self._time else None,
+                    [upcoming_line(order | {"order_id": order["id"]}) for order in self.upcoming],
                 ),
             },
             *recent_history([row for row in rows if row.id < self.message.id]),
@@ -318,18 +344,39 @@ class Answer:
         return [*tools, GROUP_TOOL_FOR_MODEL] if self.hosts_group else tools
 
     def _may_say_placed(self) -> bool:
-        if self.placed or self.saw_orders:
+        if self.placed:
             return True
+        if self.moving:
+            return False
         # It may speak of an earlier order, but not while another one is being prepared.
-        return self.ordered_before and not self.cart["items"]
+        earlier = self.ordered_before or bool(self.upcoming)
+        return self.saw_orders or (earlier and not self.cart["items"])
+
+    @property
+    def _time(self) -> datetime | None:
+        """The delivery time of the cart's last bill, until it has passed."""
+        chosen = self.chat.deliver_at
+        return chosen if chosen and chosen > utcnow() else None
+
+    async def _bill_for(self, deliver_at: str) -> None:
+        """From "Now / Schedule" on the bill. Everything is known, so no model is needed."""
+        preview = await self._preview(deliver_at)
+        await self._say(self._ask_for_yes(preview) if preview.ok else preview.summary)
+
+    @staticmethod
+    def _ask_for_yes(preview: Result) -> str:
+        line = re.sub(r" \([DR]\d+\)", "", bill_line(preview.data))  # ids are for the model
+        return f"Your order: {line} Shall I place it?"
 
     async def _last_words(self, text: str, offer: list[str]) -> None:
         if text:
             await self._save(Message(role="assistant", content=text))
         if self.needs_preview and self.cart["items"]:
-            preview = await self._preview()
-            if preview.ok:
-                line = f"Your order: {cart_line(preview.data)} Shall I place it?"
+            # The model left out the time that was asked for. Then code reads it in the message.
+            preview = await self._preview(self.message.content if self.wants_time else None)
+            line = self._ask_for_yes(preview) if preview.ok else preview.summary
+            asked = "?" in text and preview.code == "SCHEDULE_UNCLEAR"  # by the model already
+            if not asked and (preview.ok or not text or self.wants_time or self._time):
                 await self._say(line if not text else f"\n\n{line}")
         elif not text:
             await self._say(self._placed_line() or self._no_answer())
@@ -367,7 +414,8 @@ class Answer:
             )
         # Made here to save a model call. After a removal the model may still be adding the
         # other half of a swap, so then it waits for the end.
-        if self.needs_preview and self.cart["items"] and not removed:
+        # With a time in the message it waits too: a bill for right away would be the wrong one.
+        if self.needs_preview and self.cart["items"] and not removed and not self.wants_time:
             await self._preview()
 
     @staticmethod
@@ -425,6 +473,24 @@ class Answer:
             arguments = {"confirmation_id": confirmation}
         elif call.name == "add_to_cart":
             arguments["exclude_allergens"] = self.avoid
+        elif call.name in PREVIEWS:
+            wanted = arguments.get("deliver_at")
+            self.wants_time = False if wanted else self.wants_time
+            if wanted and schedule.says_which_half(wanted):
+                if not any(map(schedule.says_which_half, self.user_words)):
+                    # "8 baje" became "8 pm" on the way. The model must not choose.
+                    self.needs_preview = False
+                    text = (
+                        "SCHEDULE_UNCLEAR: the user did not say morning or evening. Ask them which "
+                        "one, and do not choose."
+                    )
+                    return Result(False, text, "Morning or evening?"), arguments
+            if call.name == "preview_order" and not wanted:
+                if self.wants_time:  # left out by the model, so code reads it in the message
+                    self.wants_time = False
+                    arguments["deliver_at"] = self.message.content
+                elif self._time:
+                    arguments["deliver_at"] = self._time.isoformat()
         elif call.name == "save_allergies":
             if not self.unsaved:
                 return Result(False, "There is nothing to save.", "Nothing to save."), arguments
@@ -493,7 +559,7 @@ class Answer:
                         end_summary(name, given, data),
                         data,
                     )
-                await self._after(name, result)
+                await self._after(name, result, arguments.get("confirmation_id"))
         result.input = given
         result.ms = round((time.monotonic() - started) * 1000)
         await self.emit(
@@ -511,14 +577,24 @@ class Answer:
             await self._show(name, result.data)
         return result
 
-    async def _after(self, name: str, result: Result) -> None:
+    async def _keep_time(self, deliver_at: str | None) -> None:
+        self.chat.deliver_at = datetime.fromisoformat(deliver_at) if deliver_at else None
+        await _db(store.keep_time, self.chat.id, self.chat.deliver_at)
+
+    async def _after(self, name: str, result: Result, confirmation: str | None) -> None:
         """Keep the order gate in step with what just happened."""
         data = result.data
+        moves = False
+        if name == "place_order" and not result.ok:
+            bill = await _db(orders.pending_bill, confirmation) if confirmation else None
+            moves = bill is not None and bill.replaces_order_id is not None
         if name in CHANGES_CART and result.ok:
             await self._cart_changed(data)
+            if name == "clear_cart":
+                await self._keep_time(None)
         elif name == "view_cart" and result.ok:
             self.cart = data
-        elif name == "preview_order":
+        elif name in PREVIEWS:
             self.needs_preview = False
             self.may_order = False
             unsafe = [
@@ -536,7 +612,10 @@ class Answer:
                 result.summary = f"Cannot order {names}: it has something you avoid."
                 result.code = "ALLERGEN_BLOCKED"
             if result.ok:
-                self.cart = data
+                self.moving = name == "preview_new_time"
+                if not self.moving:
+                    self.cart = data
+                    await self._keep_time(data["deliver_at"])
                 await _db(
                     store.save_preview, self.chat.id, data["confirmation_id"], self.message.id
                 )
@@ -544,10 +623,14 @@ class Answer:
                 await _db(store.drop_preview, self.chat.id)
         elif name == "place_order":
             if not result.ok:
-                self.needs_preview = True  # the bill changed or ran out: show a new one
+                # The bill changed or ran out: show a new one. Not the cart's, if it was a bill
+                # for moving a scheduled order.
+                self.needs_preview = not moves
             elif data["placed"]:
                 self.placed = data
-                self.cart = {"items": []}
+                if not data["replaced_order_id"]:
+                    self.cart = {"items": []}
+                    await self._keep_time(None)
             else:
                 await _db(
                     store.save_preview, self.chat.id, data["next_confirmation_id"], self.message.id
@@ -566,17 +649,33 @@ class Answer:
     async def _show(self, name: str, data: dict) -> None:
         if name in CHANGES_CART or name == "view_cart":
             await self.emit("cart", data)
-        elif name == "preview_order":
+        elif name in PREVIEWS:
             # Without the id: only our code may use it.
             await self.emit("preview", {k: v for k, v in data.items() if k != "confirmation_id"})
         elif name == "place_order" and data["placed"]:
-            await self.emit("order_placed", {"order_id": data["order_id"], "total": data["total"]})
+            await self.emit(
+                "order_placed",
+                {
+                    **{key: data[key] for key in ("order_id", "total", "status")},
+                    "replaced_order_id": data["replaced_order_id"],
+                },
+            )
 
-    async def _preview(self) -> Result:
-        """Call preview_order without being asked by the model, and tell it so in the same form."""
-        call = {"id": f"call_{uuid4().hex}", "name": "preview_order", "arguments": "{}"}
+    async def _preview(self, deliver_at: str | None = None) -> Result:
+        """Call preview_order without being asked by the model, and tell it so in the same form.
+
+        Without a time it keeps the one that was chosen before, so "make it two" does not lose it.
+        """
+        if deliver_at is None and self._time:
+            deliver_at = self._time.isoformat()
+        given = {"deliver_at": deliver_at} if deliver_at else {}
+        call = {
+            "id": f"call_{uuid4().hex}",
+            "name": "preview_order",
+            "arguments": json.dumps(given, ensure_ascii=False),
+        }
         await self._save(Message(role="assistant", content="", tool_calls=[call]))
-        result = await self._run("preview_order", {})
+        result = await self._run("preview_order", given)
         await self._save_result(call["id"], "preview_order", result)
         return result
 
@@ -614,6 +713,9 @@ class Answer:
     def _placed_line(self) -> str | None:
         if self.placed is None:
             return None
+        if self.placed["status"] == "SCHEDULED":
+            when = self.placed["deliver_at_ist"]
+            return f"Your order is scheduled for {when}. Total ₹{self.placed['total']:,}."
         return f"Your order is placed. Total ₹{self.placed['total']:,}."
 
     def _no_answer(self) -> str:

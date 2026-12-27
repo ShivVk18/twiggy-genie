@@ -10,10 +10,12 @@ from app.schemas import (
     CartOut,
     Id,
     MenuOut,
+    NewTimeIn,
     OrderDetail,
     OrderOut,
     PlacedOut,
     PlaceOrderIn,
+    PreviewIn,
     PreviewOut,
     QuantityIn,
     SearchOut,
@@ -63,8 +65,10 @@ def clear_cart(user: CurrentUser, session: SessionDep) -> CartOut:
 
 
 @router.post("/orders/preview")
-def preview_order(user: CurrentUser, session: SessionDep) -> PreviewOut:
-    return orders.preview_order(session, user)
+def preview_order(
+    user: CurrentUser, session: SessionDep, body: PreviewIn | None = None
+) -> PreviewOut:
+    return orders.preview_order(session, user, body.deliver_at if body else None)
 
 
 @router.post("/orders", status_code=201)
@@ -85,6 +89,14 @@ def list_orders(user: CurrentUser, session: SessionDep) -> list[OrderOut]:
 @router.get("/orders/{order_id}")
 def get_order(order_id: UUID, user: CurrentUser, session: SessionDep) -> OrderDetail:
     return orders.get_order(session, user, order_id)
+
+
+@router.post("/orders/{order_id}/new-time")
+def preview_new_time(
+    order_id: UUID, body: NewTimeIn, user: CurrentUser, session: SessionDep
+) -> PreviewOut:
+    """A bill for another time. The order moves only when its confirmation_id is placed."""
+    return orders.preview_new_time(session, user, order_id, body.deliver_at)
 
 
 @router.post("/orders/{order_id}/cancel")
