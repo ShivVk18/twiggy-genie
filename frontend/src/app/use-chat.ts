@@ -26,6 +26,8 @@ export function useChat() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [draft, setDraftState] = useState(savedDraft.get)
   const [announcement, setAnnouncement] = useState('')
+  /** The latest answer, a new object each time, for reading it aloud. */
+  const [reply, setReply] = useState<{ id: number } | null>(null)
   const [flash, setFlash] = useState<Mood | null>(null)
 
   const now = useRef<Turn[]>([]) // the same as turns, readable between renders
@@ -114,6 +116,7 @@ export function useChat() {
         }
         if (event.event === 'done') {
           if (lastSearch === 0) feel('sad')
+          if (event.data.reply_id) setReply({ id: event.data.reply_id })
           return true
         }
       }
@@ -130,7 +133,7 @@ export function useChat() {
     setAnnouncement(`${turn.orderId ? 'Order placed. ' : bill}Genie: ${turn.problem?.message ?? replyText(turn)}`)
   }, [])
 
-  const send = useCallback(async (said: string, { confirm = false, typed = false } = {}) => {
+  const send = useCallback(async (said: string, { confirm = false, typed = false, spoken = false } = {}) => {
     const text = said.trim()
     if (!text || working.current) return
     working.current = true // at once, so a double click sends one message
@@ -162,7 +165,7 @@ export function useChat() {
       if (!accepted) {
         // Nothing was sent, so nothing may look sent. Give the text back.
         update(() => before)
-        if (typed) setDraftState((typing) => { const all = [text, typing].filter(Boolean).join('\n'); savedDraft.set(all); return all })
+        if (typed || spoken) setDraftState((typing) => { const all = [text, typing].filter(Boolean).join('\n'); savedDraft.set(all); return all })
         if (error instanceof ApiError && error.status === 404) {
           chatId.set('')
           update(() => [])
@@ -238,7 +241,7 @@ export function useChat() {
   const mood: Mood = running ? 'scan' : flash ?? (busy || draft ? 'open' : 'happy')
 
   return {
-    turns, loading, busy, notice, draft, announcement, mood, cart: cart.cart, cartProblem: cart.problem,
+    turns, loading, busy, notice, draft, reply, announcement, mood, cart: cart.cart, cartProblem: cart.problem,
     setQuantity: cart.setQuantity, setDraft, setNotice, setAnnouncement, send, stop, startAgain, load, checkBill, feel,
   }
 }

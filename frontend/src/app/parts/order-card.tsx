@@ -12,37 +12,43 @@ const STEPS: [Status, string][] = [
 export const STATUS_NAMES: Record<Status, string> = { ...(Object.fromEntries(STEPS) as Record<Status, string>), CANCELLED: 'Cancelled' }
 const CAN_CANCEL = new Set<Status>(['PLACED', 'ACCEPTED'])
 
+export function Steps({ status: of, history }: Pick<Order, 'status' | 'history'>) {
+  const at = new Map(history.map((h) => [h.status, h.created_at]))
+  // A cancelled order shows only what happened to it.
+  const steps = of === 'CANCELLED' ? history.map((h) => [h.status, STATUS_NAMES[h.status]] as const) : STEPS
+  return (
+    <ol className="mt-5">
+      {steps.map(([status, name], i) => {
+        const time = at.get(status)
+        const now = status === of
+        return (
+          <li key={status} aria-current={now ? 'step' : undefined} className={cn('relative flex gap-3 pb-4 last:pb-0', !time && 'text-muted-foreground')}>
+            {i < steps.length - 1 && <span aria-hidden="true" className={cn('absolute top-5 -bottom-0.5 left-[0.6875rem] w-0.5', at.has(steps[i + 1][0]) ? 'bg-primary' : 'bg-border')} />}
+            <span aria-hidden="true" className={cn('relative grid size-6 shrink-0 place-content-center rounded-lg border-2', time ? 'border-primary bg-primary' : 'border-border bg-background')}>
+              {time && <Check className="size-3.5 text-primary-foreground" strokeWidth={3} />}
+            </span>
+            <span className={cn('flex-1', now && 'font-semibold')}>{name}<span className="sr-only">{time ? ', done' : ', not yet'}</span></span>
+            {time && <time dateTime={time} className="text-[0.9375rem] text-muted-foreground tabular-nums">{clock(time)}</time>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 export function OrderCard({ id, live, plain, onChange }: { id: string; live: boolean; plain?: boolean; onChange?(order: Order): void }) {
   const { order, connected, problem, cancel } = useOrder(id, live, onChange)
   const [asking, setAsking] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   if (!order) return <p className="py-3 text-muted-foreground">{problem || (connected ? 'Loading your order…' : 'No connection. Trying again…')}</p>
 
-  const at = new Map(order.history.map((h) => [h.status, h.created_at]))
-  // A cancelled order shows only what happened to it.
-  const steps = order.status === 'CANCELLED' ? order.history.map((h) => [h.status, STATUS_NAMES[h.status]] as const) : STEPS
   return (
     <section aria-label="Your order" data-order={order.status} className={cn('on-dark rounded-3xl bg-background p-5 text-foreground sm:p-6', !plain && 'appear')}>
       <h2 className="text-xl leading-tight tracking-tight">{order.restaurant.name}</h2>
       <p className="mt-1 text-[0.9375rem] break-words text-muted-foreground">
         {order.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}. {rupees(order.total)} to {order.address}
       </p>
-      <ol className="mt-5">
-        {steps.map(([status, name], i) => {
-          const time = at.get(status)
-          const now = status === order.status
-          return (
-            <li key={status} aria-current={now ? 'step' : undefined} className={cn('relative flex gap-3 pb-4 last:pb-0', !time && 'text-muted-foreground')}>
-              {i < steps.length - 1 && <span aria-hidden="true" className={cn('absolute top-5 -bottom-0.5 left-[0.6875rem] w-0.5', at.has(steps[i + 1][0]) ? 'bg-primary' : 'bg-border')} />}
-              <span aria-hidden="true" className={cn('relative grid size-6 shrink-0 place-content-center rounded-lg border-2', time ? 'border-primary bg-primary' : 'border-border bg-background')}>
-                {time && <Check className="size-3.5 text-primary-foreground" strokeWidth={3} />}
-              </span>
-              <span className={cn('flex-1', now && 'font-semibold')}>{name}<span className="sr-only">{time ? ', done' : ', not yet'}</span></span>
-              {time && <time dateTime={time} className="text-[0.9375rem] text-muted-foreground tabular-nums">{clock(time)}</time>}
-            </li>
-          )
-        })}
-      </ol>
+      <Steps status={order.status} history={order.history} />
       {!connected && <p className="mt-4 text-[0.9375rem]">Connection lost. Reconnecting…</p>}
       {problem && <p role="alert" className="mt-4 text-[0.9375rem]">{problem}</p>}
       {CAN_CANCEL.has(order.status) && (

@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Order food by saying what you want, in English or Hinglish. Genie is an AI agent that searches 3,000 dishes in six Indian cities, fills the cart and shows the bill. It orders only after a clear yes. Any AI assistant can do the same through our MCP server.
+Order food by saying what you want, in English or Hinglish. Genie is an AI agent that searches 3,000 dishes in six Indian cities, fills the cart and shows the bill. It orders only after a clear yes. Any AI assistant can do the same through our MCP server. In the chat you can also speak, and Genie answers aloud.
 
 Diet and allergy rules are enforced in code, not in the prompt, so no message, assistant or menu text can switch them off. Restaurants, payments and deliveries are not real: a simulator moves each order along.
 
@@ -27,7 +27,7 @@ The last two pictures come from our browser tests, where Genie's sentences are s
 
 1. Open `/chat`.
 2. Choose what you eat, your allergies and a city, then press **Start as a guest**. No account is needed.
-3. Type `something spicy under 300`, look at the bill, and say `yes`.
+3. Type `something spicy under 300`, look at the bill, and say `yes`. Or tap the microphone and say it.
 
 To use your own assistant instead, get a test token and connect it to the MCP address, as below.
 
@@ -102,7 +102,7 @@ You need [uv](https://docs.astral.sh/uv/), Node 26, and Docker or a Neon account
 ```sh
 cd frontend && npm install && npm run build
 cd ../backend && uv sync
-cp .env.example .env                 # then put your GROQ_API_KEY in it, for the chat
+cp .env.example .env                 # then put your GROQ_API_KEY in it, for the chat, and SARVAM_API_KEY, for voice
 docker compose up -d --wait          # Postgres on port 5433
 uv run alembic upgrade head          # the tables
 uv run python -m app.seed            # 120 restaurants, 3,000 dishes
@@ -137,12 +137,48 @@ cd backend && uv run python -m scripts.smoke --url http://localhost:8000
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Groq, `GROQ_API_KEY`, `openai/gpt-oss-120b` | Another OpenAI-compatible provider |
 | `LLM_REASONING_EFFORT` | `low` | How long the model thinks. Set it to nothing if the provider refuses it |
 | `LLM_INPUT_PRICE`, `LLM_OUTPUT_PRICE` | `0.15`, `0.60` | Dollars per million tokens, for the cost saved with each message |
+| `SARVAM_API_KEY` | none | Listens and speaks. Without it, Groq listens and the browser speaks |
+| `STT_PROVIDER`, `STT_FALLBACK` | `sarvam`, `groq` | Who turns speech into text, and who does it when the first one fails. Empty means nobody |
+| `VOICE_STT_MINUTES_PER_DAY` | `60` | Minutes of speech a day, for all users together. After that, people type |
+| `VOICE_TTS_REPLIES_PER_DAY` | `100` | Replies Sarvam speaks a day, for all users together. After that, the browser speaks |
+| `VOICE_STT_PER_USER_HOUR`, `VOICE_TTS_PER_USER_HOUR` | `30`, `30` | Recordings and spoken replies for one user in an hour |
+| `SARVAM_TTS_SPEAKER` | `sunny_enhi_customer` | Genie's voice. The other voice settings are in [.env.example](backend/.env.example) |
 | `SECOND_CONFIRMATION_ABOVE` | `2000` | An order above this many rupees needs a second yes |
 | `SIM_STEP_SECONDS` | `20` | How long an order stays in each status |
 | `DELIVERY_SPEED_KMH` | `25` | For the delivery estimate |
 | `ENFORCE_OPEN_HOURS` | `false` | Also refuse orders outside opening hours |
 | `GUESTS_PER_HOUR` | `20` | New guests from one IP address |
 | `EVAL_TOKENS_PER_HOUR` | `2000` | Test tokens for one IP address |
+
+## Voice
+
+Tap the microphone, speak for up to 30 seconds, and tap again. Genie shows what he heard and sends it after 2 seconds, unless you cancel or edit it. After you have spoken once, he also reads his answers aloud. The button at the top mutes him.
+
+- **It is only another way to type.** The words go to the same agent. A spoken yes must be as clear as a typed one, and above ₹2,000 it takes two.
+- **Before he asks for a yes, he says the restaurant, the items and the total.** At most 200 characters: with many items he says the first ones and counts the rest. The full bill is on the screen.
+- **What it needs:** the microphone works only over HTTPS or on `localhost`.
+- **Who does the work:** Sarvam `saaras:v4` listens, with Groq `whisper-large-v3-turbo` behind it. Sarvam `bulbul:v4-flash` speaks, with the browser's own voice behind it.
+- **What is kept:** no recording and no text, only the user, provider, seconds or characters, estimated cost, and whether it worked.
+
+Today's use and cost, from `backend/`:
+
+```sh
+uv run python -m scripts.voice_usage
+```
+
+At the limits above, a day costs about ₹29 for listening and ₹40 for speaking, without tax.
+
+## Group orders
+
+Open **Group order**, choose a restaurant and share the link. Friends need no account: they enter a name, a diet and their allergies, and add their own food. Everyone sees the same cart change live. The host locks it, sees who pays what, says yes, and then everyone follows the delivery.
+
+![A friend's phone: joining, a blocked dish, the shared cart and the tracking](docs/group-friend.png)
+
+- **Each dish is checked for the person it is for,** when it is added, when the cart is locked, at the bill and at the order. "None" is an answer about allergies, and leaving it blank is not.
+- **Only the host can order.** Locking stops every change, and unlocking ends the confirmation. Above ₹2,000 it takes two yes answers, as always.
+- **Friends see names, dishes and prices.** They never see the host's address, email, budget, own cart or past orders. Allergies are visible only to the person who has them: the host sees "Blocked for Rahul", without the reason.
+- **The link** works for 2 hours or until the order is placed, for at most 10 people with the host. The host can turn it off.
+- **Ask Genie** "what has everyone added?" or "who has not ordered yet?". Code writes that answer, so friends' names and notes never reach the AI model.
 
 ## Deploy
 
@@ -156,11 +192,12 @@ One Docker image on [Railway](https://railway.com), with the database on [Neon](
    - **Region:** the one nearest to your Neon database. For Neon in `us-east-2`, choose US East (Virginia).
    - **Serverless:** off. **Replicas:** 1.
    - **Wait for CI:** on, so that a commit with failing tests is never deployed.
-5. Open **Variables**, then **RAW Editor**, and paste this. Fill in the first two yourself:
+5. Open **Variables**, then **RAW Editor**, and paste this. Fill in the first three yourself:
 
    ```
    DATABASE_URL=
    GROQ_API_KEY=
+   SARVAM_API_KEY=
    PORT=8080
    PUBLIC_HOST=${{RAILWAY_PUBLIC_DOMAIN}}
    PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
@@ -199,6 +236,8 @@ There is no override: no flag, no admin mode, no "I accept the risk".
 | Genie cannot claim an order that does not exist | `Speaker` in [loop.py](backend/app/agent/loop.py) |
 | Allergies said in the chat count at once | [allergies.py](backend/app/agent/allergies.py) |
 
+In a group order, the same `check_dish` runs for each member, in [groups.py](backend/app/services/groups.py).
+
 Over budget is a warning, never a block.
 
 ## Eval results
@@ -224,6 +263,8 @@ How the evals work, and how to run them, is in [the backend README](backend/READ
 ## Not done, and known limits
 
 - **The free AI limit is small.** 100 model calls a day is roughly 15 to 20 orders in the chat, for all visitors together. After that Genie says it is busy. The MCP server and the rest are not affected.
+- **Group orders split the bill, not the payment.** The host orders for everyone. A friend who clears their cookies has to join again, and the host then removes the old entry.
+- **Voice can mishear.** Look at the text before it is sent, above all when it names an allergy. Groq is weaker than Sarvam at Hindi, so with it Genie may ask for a yes again.
 - **The evals are not finished,** as described above. The request that failed there still fails.
 - **8 of the 40 eval requests** ask for something their city does not have, such as paneer biryani in Pune. They still count, and the report shows the total with and without them.
 - **Genie knows seven allergens.** For any other it says that it cannot check. The landing page also offers "Vegan", and the data has no such field.

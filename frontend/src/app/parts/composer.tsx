@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -9,12 +9,14 @@ interface Props {
   value: string
   busy: boolean
   placeholder: string
+  /** The microphone button. */
+  children?: ReactNode
   onChange(text: string): void
   onSend(): void
   onStop(): void
 }
 
-export function Composer({ box, value, busy, placeholder, onChange, onSend, onStop }: Props) {
+export function Composer({ box, value, busy, placeholder, children, onChange, onSend, onStop }: Props) {
   useLayoutEffect(() => {
     const el = box.current!
     el.style.height = 'auto'
@@ -48,6 +50,7 @@ export function Composer({ box, value, busy, placeholder, onChange, onSend, onSt
         }}
         className="min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-input bg-background px-4 py-2.75 text-base placeholder:truncate placeholder:text-muted-foreground"
       />
+      {children}
       {busy ? (
         <Button key="stop" type="button" className="px-4 sm:px-5" onClick={() => { onStop(); box.current?.focus() }}><Square className="fill-current" /><span className="sr-only sm:not-sr-only">Stop</span></Button>
       ) : (

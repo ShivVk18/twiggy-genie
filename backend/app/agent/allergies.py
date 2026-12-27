@@ -12,10 +12,47 @@ _HINGLISH = {
     "mungfali": "peanut",
     "moongfali": "peanut",
     "moongphali": "peanut",
+    # As speech models have written it.
+    "mungphali": "peanut",
+    "moonfali": "peanut",
+    "munfali": "peanut",
+    "moomfali": "peanut",
+    "mumfali": "peanut",
     "kaju": "tree_nut",
     "badam": "tree_nut",
     "doodh": "dairy",
     "anda": "egg",
+}
+# Speech arrives in Hindi letters too. These words become the ones above before anything is checked.
+_HINDI = {
+    "मूंगफली": "mungfali",
+    "मूँगफली": "mungfali",
+    "मुंगफली": "mungfali",
+    "पीनट": "peanut",
+    "काजू": "kaju",
+    "बादाम": "badam",
+    "नट्स": "nuts",
+    "दूध": "doodh",
+    "डेयरी": "dairy",
+    "पनीर": "paneer",
+    "अंडा": "anda",
+    "अंडे": "anda",
+    "अण्डा": "anda",
+    "अण्डे": "anda",
+    "सोया": "soy",
+    "ग्लूटेन": "gluten",
+    "एलर्जी": "allergy",
+    "एलर्जिक": "allergic",
+    "अलर्जी": "allergy",
+    "से": "se",
+    "और": "aur",
+    "या": "ya",
+    "बिना": "bina",
+    "के": "ke",
+    "नहीं": "nahi",
+    "नही": "nahi",
+    "मत": "mat",
+    "नो": "no",
 }
 _WORDS = {spelling.replace("_", " "): spelling for spelling in ALLERGEN_SPELLINGS} | _HINGLISH
 # "No paneer" is usually about taste. Only "allergic to paneer" is about all dairy.
@@ -59,6 +96,7 @@ _PATTERNS = [
 
 def allergens_in(message: str) -> list[str]:
     text = " ".join(message.lower().replace("’", "'").replace("-", " ").split())
+    text = re.sub(r"[\u0900-\u0963]+", lambda word: _HINDI.get(word[0], word[0]), text)
     text = _DENIED.sub(" . ", text)
     found = [
         _WORDS[word]

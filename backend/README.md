@@ -98,7 +98,7 @@ curl -N http://localhost:8000/api/chat -H "Authorization: Bearer $T" \
 | `preview` | items, total, time and address of an order that is not placed yet |
 | `order_placed` | `order_id`, `total` |
 | `error` | `code`, `message` |
-| `done` | `conversation_id`, `awaiting_confirmation`, tokens, cost and time |
+| `done` | `conversation_id`, `reply_id`, `awaiting_confirmation`, tokens, cost and time |
 
 - `"confirm": true` with a message counts as a clear yes. It is for a "Place order" button. Show that button while `awaiting_confirmation` is true.
 - The answer's `X-Conversation-Id` header has the id before the first event.
@@ -125,6 +125,38 @@ Any OpenAI-compatible provider works. Set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MO
 ### Rate limits
 
 One order takes about 7 model calls of 2,000 to 2,500 tokens. A free Groq key may allow only 8,000 tokens a minute and 100 requests a day. When Genie reaches the limit for a minute, it waits as long as Groq asks, up to 60 seconds, so a reply can be slow. Check your limits at <https://console.groq.com/settings/limits>.
+
+## Voice
+
+| Endpoint | In | Out |
+| --- | --- | --- |
+| `POST /api/voice/transcribe` | a WAV file as the body: 16 kHz, one channel, 16 bits, 30 seconds at most | `{"text": "..."}`. Nothing is sent to Genie yet |
+| `POST /api/voice/speak` | `{"message_id": 12}`: a message Genie wrote to this user. `reply_id` in the chat's `done` event is one | MP3, or `{"text", "language"}` for the browser's own voice, or 204 when there is nothing to say |
+| `GET /api/voice/lines/{name}` | `order_placed` or `nothing_heard` | the same. The audio is made once and kept in `voice_lines` |
+
+- The browser records webm or mp4, whichever it has, and turns that into WAV. So the server can measure the length and find silence by itself.
+- Errors: `NOTHING_HEARD`, `BAD_RECORDING`, `RECORDING_TOO_LARGE`, `VOICE_LIMIT`, `VOICE_BUSY`, `VOICE_UNAVAILABLE`.
+- Each request to a provider is a row in `voice_uses`, written before it is sent. The limits are counted from it, so they survive a restart. A failed request costs nothing and does not use up the day, but counts for the user's hour.
+- `uv run python -m scripts.voice_usage` shows today. For the deployed app, run it with that `DATABASE_URL`.
+- Sarvam is asked for Hindi in Latin letters (`translit`), because the checks for a yes and for allergies know those words best.
+- Tests use fake providers, and never your credits.
+
+## Group orders
+
+All under `/api/groups`. The host is known by their login, and a friend by a cookie that is good for one group.
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `GET /restaurants`, `GET /mine`, `POST` | logged in | choose a restaurant, find your open group, make one. The answer to `POST` has the link's token, once |
+| `POST /open`, `POST /join` | anyone with the token | look at the invitation, and join with `name`, `diet`, `allergens` (`["none"]` for none) |
+| `GET /{id}`, `/{id}/menu`, `/{id}/events` | members | the group as this member may see it, once or live |
+| `PUT /{id}/members/{member}/items/{dish}` | members | `{"quantity": 2, "note": "less spicy"}` for yourself. 0 removes it, and the host may do that for anyone |
+| `DELETE /{id}/members/{member}` | members | leave. The host removes others |
+| `POST /{id}/lock`, `/unlock`, `/preview`, `/order`, `/cancel`, `/link/cancel` | the host | as the names say. `/order` takes the `confirmation_id` from `/preview` |
+
+- The website's link is `/group#TOKEN`. A browser does not send what is after `#`, so the token is in no log.
+- `/events` sends the whole group as `group` after each change, and `gone` when this person is no longer in it.
+- The rules are in `app/services/groups.py`. Group orders are not on the MCP server.
 
 ## The order simulator
 
@@ -175,7 +207,7 @@ The results, and their limits, are in [the main README](../README.md#eval-result
 Edit `app/models.py`, then:
 
 ```sh
-uv run alembic revision --autogenerate --rev-id 0007 -m "what changed"
+uv run alembic revision --autogenerate --rev-id 0009 -m "what changed"
 uv run alembic upgrade head
 ```
 
@@ -197,6 +229,8 @@ Read the generated file before you run it: Alembic does not notice changed check
 | `relation "restaurants" does not exist` | The tables are missing: `uv run alembic upgrade head` |
 | `column ... does not exist` | New code, old tables: `uv run alembic upgrade head` |
 | `/api/chat` answers 503 | `.env` has no `LLM_API_KEY` or `GROQ_API_KEY` |
+| `Voice is not available right now` | No `SARVAM_API_KEY` or `GROQ_API_KEY`, or both providers failed. The log has the status |
+| `This browser cannot record here` | The page is not on HTTPS or `localhost`, or the browser is old |
 | `/` or `/chat` answers 503 | The website is not built: `npm run build` in `frontend/` |
 | `This request did not come from our website` | `PUBLIC_URL` is not the address in the browser |
 | Logged out again at once, in Safari | `COOKIE_SECURE=false` is missing for `http://localhost` |

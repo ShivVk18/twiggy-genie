@@ -30,6 +30,9 @@ def anyio_backend():
         *("yes", "Yes!", "YESSS", "yes please", "yeah", "haan", "haan ji", "han", "ok place it"),
         *("confirm", "confirm it", "go ahead", "place the order", "yes, place it now", "yes 👍"),
         *("order it", "theek hai, kar do", "हाँ", "bilkul", "sure thanks"),
+        *("han place kardo", "isko place kardo", "haan place kar do", "order place kar dijiye"),
+        *("iss order ko place kardo bill sahi hai", "ha kardo", "ha ji", "confirm kar do na"),
+        *("haan bhai mangwa do", "yeh order kar do please", "jaldi kar do", "ऑर्डर कर दो"),
     ],
 )
 def test_clear_yes(message):
@@ -42,6 +45,13 @@ def test_clear_yes(message):
         *("yes but make it two", "yes and add a coke", "yes, no peanuts", "yes 2", "yes?"),
         *("no", "nope", "not yet", "don't confirm", "do not place it", "wait", "yes 👎", ""),
         *("ok", "great", "thanks", "hmm ok", "yesterday", "haan lekin do", "yes to the other one"),
+        *("do kar do", "isko do kar do", "ek aur kar do", "cancel kar do", "haan cancel kar do"),
+        *("mat karo", "place mat karo", "na kar do", "haan na", "ha ha", "place kar do kya?"),
+        *("haan place kardo par do", "less spicy kar do", "order kar do do", "ruko", "isko hatao"),
+        # From a real chat: a yes, and then a change.
+        "iss order ko place kardo bill sahi hai ya ek minute ruko mujhe quantity 2 chahiye uske "
+        "baad place kardena",
+        "isko place kardo ya ruko",
         *("yes cancel it", "is it confirmed", "can you confirm the address", "make it two"),
     ],
 )

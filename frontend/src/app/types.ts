@@ -78,4 +78,64 @@ export type ChatEvent =
   | { event: 'preview'; data: Preview }
   | { event: 'order_placed'; data: { order_id: string; total: number } }
   | { event: 'error'; data: { code: string; message: string } }
-  | { event: 'done'; data: { conversation_id: string; awaiting_confirmation: boolean } }
+  | { event: 'done'; data: { conversation_id: string; reply_id: number | null; awaiting_confirmation: boolean } }
+
+export interface GroupItem extends CartItem {
+  note: string | null
+  blocked: boolean
+}
+export interface GroupMember {
+  id: string
+  name: string
+  is_host: boolean
+  is_you: boolean
+  items: GroupItem[]
+  total: number
+}
+export interface Group {
+  id: string
+  version: number
+  status: 'open' | 'locked' | 'placed' | 'cancelled' | 'expired'
+  you_are_host: boolean
+  your_diet: Diet | null
+  your_allergens: string[]
+  restaurant: { id: string; name: string }
+  can_join: boolean
+  most_people: number
+  expires_at: string
+  members: GroupMember[]
+  total: number
+  tracking: { status: Status; history: Order['history'] } | null
+  order_id: string | null
+}
+export interface GroupLink {
+  group_id: string | null
+  host_name: string
+  restaurant: { id: string; name: string }
+}
+export interface GroupDish {
+  id: string
+  name: string
+  price: number
+  allergens: string[]
+  veg_type: string
+  rating: number
+  allowed: boolean
+  blocked_reason: string | null
+}
+export interface GroupRestaurant {
+  id: string
+  name: string
+  cuisine: string
+  rating: number
+}
+export interface GroupBill {
+  confirmation_id: string
+  expires_at: string
+  address: string
+  eta_minutes: number | null
+  needs_second_confirmation: boolean
+  people: { member_id: string; name: string; items: GroupItem[]; total: number }[]
+  total: number
+}
+export type GroupAnswer = { placed: true; order_id: string; total: number } | { placed: false; confirmation_id: string; total: number }

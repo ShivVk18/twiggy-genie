@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
-import { ArrowDown, ShoppingBag, SquarePen, X } from 'lucide-react'
+import { ArrowDown, ShoppingBag, SquarePen, Volume2, VolumeX, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { count, rupees } from '../format'
 import { BillCard } from '../parts/bill-card'
@@ -11,9 +11,11 @@ import { Header } from '../parts/header'
 import { OrderCard, STATUS_NAMES } from '../parts/order-card'
 import { RichText } from '../parts/rich-text'
 import { ToolLine } from '../parts/tool-line'
+import { MicButton, VoiceBar } from '../parts/voice-bar'
 import { canRetry, type Turn } from '../turns'
 import type { Me, Order } from '../types'
 import { useChat, type Chat } from '../use-chat'
+import { useVoice } from '../use-voice'
 
 const EXAMPLES = [
   'Something spicy under ₹300',
@@ -73,6 +75,7 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
   const [away, setAway] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
+  const voice = useVoice(chat, useCallback(() => box.current?.focus(), []))
   const atEnd = useRef(true)
 
   const toEnd = () => {
@@ -95,6 +98,11 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
     setPlaceholder(PLACEHOLDER)
     void chat.send(text, { typed })
   }
+  const mood = voice.step.at === 'listening' ? 'open'
+    : voice.step.at === 'reading' ? 'scan'
+    : voice.speaking ? 'happy'
+    : voice.used && busy && chat.mood === 'open' ? 'scan' // thinking about something spoken
+    : chat.mood
   const pieces = cart.items.reduce((n, i) => n + i.quantity, 0)
   const newest = turns.findLast((t) => t.orderId)
   const panel = (
@@ -109,8 +117,13 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
 
   return (
     <div className="flex h-dvh flex-col bg-background">
-      <Header onLogOut={onLogOut} genie={<Genie mood={chat.mood} className="w-14 lg:w-17" />}>
-        <Button variant="ghost" size="icon" className="shrink-0 lg:w-auto lg:px-3" disabled={busy || !turns.length} aria-label="New chat" onClick={() => { chat.startAgain(); box.current?.focus() }}>
+      <Header onLogOut={onLogOut} crowded={voice.used} genie={<Genie mood={mood} className="w-14 lg:w-17" />}>
+        {voice.used && (
+          <Button variant="ghost" size="icon" className="shrink-0" aria-pressed={voice.isMuted} aria-label="Mute Genie" onClick={voice.toggleMute}>
+            {voice.isMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" className="shrink-0 lg:w-auto lg:px-3" disabled={busy || !turns.length} aria-label="New chat" onClick={() => { voice.hush(); voice.cancel(); chat.startAgain(); box.current?.focus() }}>
           <SquarePen className="size-5 lg:size-4" /><span className="hidden lg:inline">New chat</span>
         </Button>
         <Dialog.Root open={cartOpen} onOpenChange={setCartOpen}>
@@ -167,7 +180,10 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
                   {notice.action === 'reload' && <Button size="sm" variant="outline" className="h-11 shrink-0" onClick={() => void chat.load()}>Try again</Button>}
                 </div>
               )}
-              <Composer box={box} value={draft} busy={busy} placeholder={placeholder} onChange={chat.setDraft} onSend={() => { if (draft.trim()) say(draft) }} onStop={chat.stop} />
+              <VoiceBar voice={voice} />
+              <Composer box={box} value={draft} busy={busy} placeholder={placeholder} onChange={(text) => { voice.hush(); voice.clearProblem(); chat.setDraft(text) }} onSend={() => { if (draft.trim()) say(draft) }} onStop={chat.stop}>
+                <MicButton voice={voice} busy={busy} />
+              </Composer>
             </div>
           </div>
         </main>

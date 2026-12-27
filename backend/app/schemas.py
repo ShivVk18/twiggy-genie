@@ -327,3 +327,163 @@ class ChatOut(BaseModel):
     bill: Literal["open", "changed", "expired"] | None
     busy: bool  # still working on the last message
     messages: list[ChatMessageOut]
+
+
+class SpeakIn(Input):
+    message_id: Annotated[int, Field(ge=1, le=2**31 - 1)]
+
+
+class TranscriptOut(BaseModel):
+    text: str
+
+
+# --- group orders ---
+
+# Written by strangers. Nothing in it may end a line or turn the text around it.
+_PLAIN = r"^[^\x00-\x1f\x7f\u2028-\u202e\u2066-\u2069]*$"
+PersonName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40, pattern=_PLAIN)
+]
+Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=_PLAIN)]
+LinkToken = Annotated[str, StringConstraints(min_length=1, max_length=100, pattern=_PLAIN)]
+
+
+def _answered(values: list[str]) -> list[str]:
+    """["none"] is an answer, and an empty list is not."""
+    if not values:
+        raise ValueError('Answer the allergy question. Send ["none"] if there are none')
+    if [value.strip().lower() for value in values] == ["none"]:
+        return []
+    return clean_allergens(values)
+
+
+class GroupIn(Input):
+    restaurant_id: Id
+    name: PersonName  # what friends will see
+
+
+class LinkIn(Input):
+    token: LinkToken
+
+
+class JoinIn(LinkIn):
+    name: PersonName
+    diet: Diet
+    allergens: Annotated[list[str], Field(max_length=50), AfterValidator(_answered)]
+
+
+class GroupItemIn(Input):
+    quantity: int  # 0 removes it
+    note: Note | None = None
+
+
+class GroupRestaurantOut(BaseModel):
+    id: str
+    name: str
+    cuisine: str
+    rating: float
+    price_band: int
+
+
+class GroupLinkOut(BaseModel):
+    """What the link shows before joining. group_id is set for someone who is already in."""
+
+    group_id: UUID | None
+    host_name: str
+    restaurant: RestaurantBrief
+
+
+class GroupItemOut(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    quantity: int
+    line_total: int
+    veg_type: str
+    note: str | None  # only for the person it is for, and the host
+    blocked: bool  # no longer allowed. Also only for those two, and never with the reason
+
+
+class GroupMemberOut(BaseModel):
+    id: UUID
+    name: str
+    is_host: bool
+    is_you: bool
+    items: list[GroupItemOut]
+    total: int
+
+
+class GroupTrackingOut(BaseModel):
+    """Without the address and without the order's id."""
+
+    status: str
+    history: list[OrderEventOut]
+
+
+class GroupOut(BaseModel):
+    """The group as one member may see it. Every field is safe for a friend of the host."""
+
+    id: UUID
+    version: int
+    status: Literal["open", "locked", "placed", "cancelled", "expired"]
+    you_are_host: bool
+    # Your own answers. Nobody else's are in here, not even for the host.
+    your_diet: str | None
+    your_allergens: list[str]
+    restaurant: RestaurantBrief
+    can_join: bool
+    most_people: int
+    expires_at: datetime
+    members: list[GroupMemberOut]
+    total: int
+    tracking: GroupTrackingOut | None
+    order_id: UUID | None  # only for the host
+
+
+class NewGroupOut(BaseModel):
+    token: str  # for the link. It is shown only this once
+    group: GroupOut
+
+
+class GroupDishOut(BaseModel):
+    """No delivery time: from that, someone could work out how far away the host lives."""
+
+    id: str
+    name: str
+    price: int
+    spice_level: int
+    allergens: list[str]
+    veg_type: str
+    rating: float
+    allowed: bool  # for you
+    blocked_reason: str | None
+
+
+class GroupMenuOut(BaseModel):
+    restaurant: RestaurantBrief
+    dishes: list[GroupDishOut]
+
+
+class GroupShareOut(BaseModel):
+    member_id: UUID
+    name: str
+    items: list[GroupItemOut]
+    total: int
+
+
+class GroupPreviewOut(BaseModel):
+    """Only for the host: it has the address."""
+
+    confirmation_id: str
+    expires_at: datetime
+    address: str
+    eta_minutes: int | None
+    needs_second_confirmation: bool
+    people: list[GroupShareOut]
+    total: int
+
+
+class GroupPlacedOut(BaseModel):
+    placed: Literal[True] = True
+    order_id: UUID
+    total: int

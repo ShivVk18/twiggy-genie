@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -54,6 +54,26 @@ class Settings(BaseSettings):
     # US dollars per million tokens, for the cost saved with each message.
     llm_input_price: float = Field(default=0.15, ge=0)
     llm_output_price: float = Field(default=0.60, ge=0)
+
+    # Voice. The second provider is used when the first one fails. Empty means none.
+    stt_provider: Literal["sarvam", "groq"] = "sarvam"
+    stt_fallback: Literal["sarvam", "groq", ""] = "groq"
+    sarvam_api_key: str | None = None
+    sarvam_stt_model: str = "saaras:v4"
+    groq_stt_model: str = "whisper-large-v3-turbo"
+    sarvam_tts_model: str = "bulbul:v4-flash"
+    sarvam_tts_speaker: str = "sunny_enhi_customer"  # speaks English and Hindi mixed
+    # For everybody together, from midnight to midnight in India.
+    voice_stt_minutes_per_day: float = Field(default=60, ge=0)
+    voice_tts_replies_per_day: int = Field(default=100, ge=0)
+    # For one user in any 60 minutes.
+    voice_stt_per_user_hour: int = Field(default=30, ge=0)
+    voice_tts_per_user_hour: int = Field(default=30, ge=0)
+    # Prices without tax, for the estimated cost.
+    sarvam_stt_rupees_per_minute: float = Field(default=0.49, ge=0)
+    sarvam_tts_rupees_per_1000: float = Field(default=2.0, ge=0)  # characters
+    groq_stt_usd_per_hour: float = Field(default=0.04, ge=0)
+    usd_in_rupees: float = Field(default=90, gt=0)
 
     # Where the deployed server is reached. /mcp refuses requests for any other host, except
     # localhost, with 421.

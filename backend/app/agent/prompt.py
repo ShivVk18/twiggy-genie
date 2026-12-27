@@ -47,7 +47,14 @@ HISTORY_CHARACTERS = 5000
 OLD_RESULT_CHARACTERS = 1200
 
 
-def system_prompt(user: User, chat: Conversation, cart: dict, message: str, said_yes: bool) -> str:
+def system_prompt(
+    user: User,
+    chat: Conversation,
+    cart: dict,
+    message: str,
+    said_yes: bool,
+    hosts_group: bool = False,
+) -> str:
     """The fixed part first, because providers can reuse a beginning they have seen before."""
     now = [
         f"City: {user.city or 'not set'}. Diet: {user.diet or 'not set'}. "
@@ -72,6 +79,12 @@ def system_prompt(user: User, chat: Conversation, cart: dict, message: str, said
             "A preview is waiting, and this message is not a clear yes to it. So do what it asks "
             '("do kar do" means make it two), or ask again. Nothing is placed.'
         )
+    if hosts_group:
+        now.append(
+            "The user also hosts a group order with friends, which is not the cart above. When "
+            "they ask what everyone added or who has not ordered, call view_group_order. You "
+            "cannot change or place it: they do that on the Group order page."
+        )
     if HINGLISH & set(re.findall(r"[a-z]+", message.lower())):
         now.append(
             "The user writes Hinglish, so reply in Hinglish, not English. For example: "
@@ -87,7 +100,11 @@ def as_model_message(message: Message) -> dict:
             "tool_call_id": message.tool_call_id,
             "content": message.content,
         }
-    result: dict = {"role": message.role, "content": message.content}
+    content = message.content
+    if message.role == "assistant" and message.tool_name:
+        # Written by our code, with text from strangers in it. The model never sees that.
+        content = "(The user was shown their group order.)"
+    result: dict = {"role": message.role, "content": content}
     if message.tool_calls:
         result["tool_calls"] = [
             {

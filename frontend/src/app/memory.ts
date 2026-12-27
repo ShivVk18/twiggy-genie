@@ -25,3 +25,16 @@ export const draft = {
   get: () => read(tab, 'genie:draft'),
   set: (text: string) => write(tab, 'genie:draft', text),
 }
+/** Genie does not read his replies aloud. */
+export const muted = {
+  get: () => read(tab, 'genie:muted') === 'yes',
+  set: (is: boolean) => write(tab, 'genie:muted', is ? 'yes' : ''),
+}
+/** The host's link to share. The server keeps only its hash, so this browser has the one copy. */
+export const groupLink = {
+  get: (id: string) => {
+    const [group, token] = read(long, 'genie:group').split(':')
+    return group === id && token ? token : ''
+  },
+  set: (id: string, token: string) => write(long, 'genie:group', `${id}:${token}`),
+}

@@ -19,14 +19,17 @@ export function DietField({ value, onChange }: { value: Diet | null; onChange(v:
   )
 }
 
-export function AllergyField({ value, onChange }: { value: string[]; onChange(v: string[]): void }) {
+/** With `ask`, saying nothing is no answer: "None" is one of the choices, and it stands alone. */
+export function AllergyField({ value, onChange, ask }: { value: string[]; onChange(v: string[]): void; ask?: boolean }) {
+  const choose = (next: string[]) => onChange(next.at(-1) === 'none' ? ['none'] : next.filter((v) => v !== 'none'))
   return (
     <fieldset>
       <legend className="mb-2 font-medium">Any allergies?</legend>
-      <ToggleGroup type="multiple" spacing={2} variant="outline" value={value} aria-label="Any allergies?" className="flex-wrap gap-2" onValueChange={onChange}>
+      <ToggleGroup type="multiple" spacing={2} variant="outline" value={value} aria-label="Any allergies?" className="flex-wrap gap-2" onValueChange={choose}>
+        {ask && <ToggleGroupItem value="none">None</ToggleGroupItem>}
         {ALLERGENS.map(([v, name]) => <ToggleGroupItem key={v} value={v}>{name}</ToggleGroupItem>)}
       </ToggleGroup>
-      <p className="mt-2 text-[0.9375rem] text-muted-foreground">Dishes with these are never ordered.</p>
+      <p className="mt-2 text-[0.9375rem] text-muted-foreground">{ask ? 'Dishes with these are blocked for you. Nobody else sees your answer.' : 'Dishes with these are never ordered.'}</p>
     </fieldset>
   )
 }

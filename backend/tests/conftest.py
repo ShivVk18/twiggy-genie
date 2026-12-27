@@ -33,6 +33,9 @@ os.environ["DATABASE_URL"] = TEST_URL
 os.environ["PUBLIC_HOST"] = "genie.example.com"
 os.environ["PUBLIC_URL"] = "https://genie.example.com"
 os.environ["COOKIE_SECURE"] = "true"
+# No test may use a real speech provider. Those that need one bring a fake.
+os.environ["SARVAM_API_KEY"] = ""
+os.environ["STT_FALLBACK"] = ""
 get_settings.cache_clear()
 
 from sqlmodel import Session  # noqa: E402
@@ -81,6 +84,8 @@ def client(session: Session) -> TestClient:
     session.execute(text("DELETE FROM users"))
     session.execute(text("DELETE FROM login_failures"))
     session.execute(text("DELETE FROM guest_starts"))
+    session.execute(text("DELETE FROM voice_uses"))
+    session.execute(text("DELETE FROM voice_lines"))
     session.commit()
     return TestClient(app)
 

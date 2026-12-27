@@ -31,8 +31,9 @@ export async function request(path: string, { method = 'GET', body, signal }: Op
     response = await fetch(path, {
       method,
       signal,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // A Blob brings its own type.
+      headers: body === undefined || body instanceof Blob ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     })
   } catch (error) {
     if (signal?.aborted) throw error
@@ -56,6 +57,7 @@ async function problem(path: string, response: Response) {
     expired.dispatchEvent(new Event('expired'))
     return new ApiError('expired', EXPIRED)
   }
+  if (response.status === 503 && answer.code) return new ApiError('server', `${message}.`, answer.code)
   if (response.status === 503) return new ApiError('server', 'Genie is not available right now. Please try again later.')
   if (response.status >= 500) return new ApiError('server', 'Something went wrong on our side. Please try again.')
   if (response.status === 429) return new ApiError('limit', `${message}.`)

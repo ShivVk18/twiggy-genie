@@ -335,7 +335,7 @@ def test_bad_arguments_are_explained_once(chat, session, bad):
     assert "Wrong input" in chat.model.saw(1) and chat.last("preview")["total"] == 343
 
     chat.say("again", [("add_to_cart", bad)])
-    assert len(chat.model.requests) == 2 and chat.text == loop.STUCK
+    assert len(chat.model.requests) == 2 and chat.text == loop.STUCK_WITH_BILL
     chat.say("hello", "Hi.")  # the saved chat is still in order
 
 
@@ -344,6 +344,22 @@ def test_a_tool_call_refused_by_the_provider(chat):
     assert chat.text == "Hi." and "not valid" in chat.model.saw()
     chat.say("hello", BadToolCall())
     assert len(chat.model.requests) == 2 and chat.text == loop.STUCK
+
+
+@pytest.mark.parametrize("yes", ["han place kardo", "isko place kardo"])
+def test_a_hinglish_yes_places_the_order(chat, session, yes):
+    chat.say("dosa", add(), "Order kar doon?")
+    chat.say(yes, PLACE, "Ho gaya.")
+    assert chat.last("order_placed") and order_count(session) == 1
+
+
+def test_without_an_answer_it_says_what_a_waiting_bill_needs(chat, session):
+    """The model may try to order after a message that is not a clear yes. That is refused."""
+    chat.say("dosa", add(), "Order kar doon?")
+    chat.say("chalega", BadToolCall())
+    assert chat.text == loop.STUCK_WITH_BILL and order_count(session) == 0
+    chat.say("yes", PLACE, "Done.")  # and the bill still works
+    assert order_count(session) == 1
 
 
 def test_the_users_own_city_is_not_a_mistake(chat):

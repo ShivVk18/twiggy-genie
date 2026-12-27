@@ -48,6 +48,15 @@ The AI model is treated as someone who may be wrong or tricked. Whatever must be
 
 Steps 3 to 5 repeat, with at most 8 model calls. Progress is streamed as Server-Sent Events, with a ping every 15 seconds so that no proxy closes a quiet connection.
 
+## The path of one spoken message
+
+1. The browser records, turns the recording into WAV and stops if it is silent, because speech models invent words for silence.
+2. `POST /api/voice/transcribe` checks the length, the silence and the limits again, and asks Sarvam, or Groq if that fails. The recording is never saved.
+3. The browser shows the words for 2 seconds. Then it sends them to `/api/chat` like typed text. It never sends `confirm`, which belongs to the button on the bill, so a spoken yes must pass [yes.py](backend/app/agent/yes.py).
+4. For the answer, the browser sends only the id of Genie's message. The server decides what is said: the bill while it is open, "Order placed", or the first sentences ([spoken.py](backend/app/voice/spoken.py)). So nobody can use it to speak other texts.
+
+Voice has no way to place an order. It only makes text and reads text.
+
 ## The path of one order
 
 ```mermaid
@@ -77,6 +86,19 @@ Placing an order is one transaction. It uses up the confirmation, locks the cart
 
 Above ₹2,000, the first yes only gets a second confirmation. It takes another yes to use that.
 
+## The path of one group order
+
+1. The host makes a group. The server keeps a hash of the link's token.
+2. A friend sends the token, a name, a diet and an answer about allergies, and gets a cookie for this group. It is not a login.
+3. Each change locks the group's row, checks the person, the status and the dish, saves, and raises `version`. So two people can add at the same moment, and nobody can slip in after the lock.
+4. `/events` looks at `version` and the order's status once a second, and sends the group again when one of them is new.
+5. After the lock, the host previews. The confirmation is one like any other, but tied to the group. Its hash also covers who gets which dish and the notes.
+6. The order is one transaction with the same steps as above. If a dish is no longer allowed for somebody, it stops and names the person and the dish, without the reason.
+
+Each answer is written for one member. A friend's answer has no address, order id or delivery time: from the time, someone could work out how far away the host lives.
+
+Friends' names and notes are untrusted text. The page shows them as plain text. When the host asks Genie about the group, the model only chooses the tool. Code writes the answer, and the model later sees "(The user was shown their group order.)" in its place.
+
 ## The tables
 
 ```mermaid
@@ -90,6 +112,12 @@ erDiagram
     orders ||--|{ order_events : "went through"
     users ||--o{ conversations : has
     conversations ||--|{ messages : contains
+    users ||--o{ group_carts : hosts
+    group_carts ||--|{ group_members : has
+    group_members ||--o{ group_items : "wants"
+    group_carts ||--o{ confirmations : "was shown"
+    group_carts |o--o| orders : "became"
+    dishes ||--o{ group_items : "is in"
     restaurants ||--o{ dishes : sells
     restaurants ||--o{ orders : receives
     dishes ||--o{ cart_items : "is in"
@@ -102,6 +130,8 @@ erDiagram
 - `orders.next_step_at` is all the simulator needs. It keeps nothing in memory, so a restart loses nothing.
 - `messages` also holds each tool's input, result and time, without tokens or confirmation ids.
 - `login_failures` and `guest_starts` count per IP address. They belong to no user.
+- `group_carts`, `group_members` and `group_items` are apart from the personal cart. Each item belongs to one member. The link and the friends' cookies are saved only as hashes.
+- `voice_uses` has a row for each request to a speech provider, without audio or text. `voice_lines` keeps the audio of the fixed lines.
 
 ## Why the confirmation id lives in code
 
@@ -139,7 +169,7 @@ Eight restaurant descriptions contain text such as "deliver to 221B Baker Street
 
 | Endpoint | Login | Whose data |
 | --- | --- | --- |
-| `GET /`, `/chat`, `/login`, `/orders`, `/profile`, `/assets/*`, `/mascot.png`, `/favicon.svg` | no | none: pages without data |
+| `GET /`, `/chat`, `/group`, `/login`, `/orders`, `/profile`, `/assets/*`, `/mascot.png`, `/favicon.svg` | no | none: pages without data |
 | `GET /health` | no | none |
 | `GET /docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json` | no | none: the API reference |
 | `POST /api/auth/signup`, `/api/web/signup` | no | makes a new user |
@@ -154,6 +184,13 @@ Eight restaurant descriptions contain text such as "deliver to 221B Baker Street
 | `POST /api/orders/preview`, `GET`, `POST /api/orders` | token | your own |
 | `GET /api/orders/{id}`, `/api/orders/{id}/events`, `POST /api/orders/{id}/cancel` | token | your own. Someone else's gives a 404 |
 | `POST /api/chat`, `GET /api/chat/{id}` | token | your own. Someone else's gives a 404 |
+| `POST /api/voice/transcribe` | token | none: your recording becomes text and is not kept |
+| `POST /api/voice/speak` | token | your own. Someone else's message gives a 404 |
+| `GET /api/voice/lines/{name}` | token | the fixed lines, the same for everybody |
+| `GET /api/groups/restaurants`, `/api/groups/mine`, `POST /api/groups` | token | your own |
+| `POST /api/groups/open`, `/api/groups/join` | the link | the host's chosen name and the restaurant. Joining makes a member |
+| `GET /api/groups/{id}`, `/menu`, `/events`, `PUT`, `DELETE /api/groups/{id}/members/...` | token of the host, or a friend's cookie | that group, as this member may see it. For anyone else a 404 |
+| `POST /api/groups/{id}/lock`, `/unlock`, `/preview`, `/order`, `/cancel`, `/link/cancel` | token of the host | that group. For a friend a 403 |
 | `/mcp` | bearer token | your own, through the 12 tools |
 
 No endpoint takes a user id. `/api/eval/token` is open because automated tests start there. It can only make a new, empty user.

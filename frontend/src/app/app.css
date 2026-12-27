@@ -8,3 +8,8 @@ html.app body { min-height: 100dvh; }
   from { opacity: 0; transform: translateY(6px); }
 }
 .appear { animation: genie-in 0.24s ease-out; }
+
+@keyframes genie-countdown {
+  to { transform: scaleX(0); }
+}
+.countdown { transform-origin: left; animation: genie-countdown linear forwards; }

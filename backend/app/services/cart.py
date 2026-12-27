@@ -73,12 +73,16 @@ def delivery_address(user: User) -> str:
     return user.address or f"{require_city(user)} city centre"
 
 
-def cart_hash(user: User, lines: list[Line]) -> str:
-    """Changes when anything the user agreed to changes."""
+def cart_hash(user: User, lines: list[Line], people: list | None = None) -> str:
+    """Changes when anything the user agreed to changes. `people` says whose each line is, in a
+    group order.
+    """
     content = [
         delivery_address(user),
         [[dish.id, item.quantity, dish.price] for item, dish, _ in lines],
     ]
+    if people is not None:
+        content.append(people)
     return hashlib.sha256(json.dumps(content).encode()).hexdigest()
 
 

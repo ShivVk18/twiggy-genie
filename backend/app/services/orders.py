@@ -13,6 +13,7 @@ from app.db import transaction
 from app.models import (
     Confirmation,
     Dish,
+    GroupCart,
     Order,
     OrderEvent,
     OrderItem,
@@ -87,16 +88,22 @@ def move_order(session: Session, order: Order, status: str, now: datetime) -> No
     _set_status(session, order, status, now)
 
 
-def _needs_second_yes(total: int) -> bool:
+def needs_second_yes(total: int) -> bool:
     return total > get_settings().second_confirmation_above
 
 
-def _add_confirmation(
-    session: Session, user: User, agreed_hash: str, total: int, step: int
+def add_confirmation(
+    session: Session,
+    user: User,
+    agreed_hash: str,
+    total: int,
+    step: int,
+    group_id: UUID | None = None,
 ) -> Confirmation:
     confirmation = Confirmation(
         id="cnf_" + secrets.token_urlsafe(16),
         user_id=user.id,
+        group_id=group_id,
         cart_hash=agreed_hash,
         total=total,
         step=step,
@@ -116,14 +123,14 @@ def preview_order(session: Session, user: User) -> PreviewOut:
         for _, dish, restaurant in lines:
             check_can_order(user, dish, restaurant, "preview")
         total = lines_total(lines)
-        confirmation = _add_confirmation(session, user, cart_hash(user, lines), total, step=1)
+        confirmation = add_confirmation(session, user, cart_hash(user, lines), total, step=1)
         # The budget is a warning. It never blocks.
         over_budget_by = max(0, total - user.budget) if user.budget else 0
         return PreviewOut(
             confirmation_id=confirmation.id,
             expires_at=confirmation.expires_at,
             address=delivery_address(user),
-            needs_second_confirmation=_needs_second_yes(total),
+            needs_second_confirmation=needs_second_yes(total),
             over_budget=over_budget_by > 0,
             over_budget_by=over_budget_by,
             **cart_out(user, lines).model_dump(),
@@ -156,28 +163,86 @@ def place_order(
     return result
 
 
+def use_confirmation(
+    session: Session,
+    user: User,
+    confirmation_id: str,
+    now: datetime,
+    group_id: UUID | None = None,
+):
+    """Its cart_hash and step. A group's id works only for that group, and never for a cart."""
+    # One UPDATE checks and uses it, so two requests can never both succeed.
+    used = session.exec(
+        update(Confirmation)
+        .where(
+            col(Confirmation.id) == confirmation_id,
+            col(Confirmation.user_id) == user.id,
+            col(Confirmation.group_id).is_not_distinct_from(group_id),
+            col(Confirmation.used_at).is_(None),
+            col(Confirmation.expires_at) > now,
+        )
+        .values(used_at=now)
+        .returning(col(Confirmation.cart_hash), col(Confirmation.step))
+    ).one_or_none()
+    if used is None:
+        raise AppError(
+            "INVALID_CONFIRMATION",
+            "This confirmation is wrong, expired or already used. Preview the order again",
+        )
+    return used
+
+
+def second_confirmation(
+    session: Session, user: User, agreed_hash: str, total: int, group_id: UUID | None = None
+) -> SecondConfirmationOut:
+    """What the first yes to a large order earns."""
+    second = add_confirmation(session, user, agreed_hash, total, step=2, group_id=group_id)
+    limit = get_settings().second_confirmation_above
+    return SecondConfirmationOut(
+        total=total,
+        message=f"Not placed yet. The total is ₹{total:,}, which is above ₹{limit:,}. "
+        "Ask the user again, then use the new confirmation_id",
+        confirmation_id=second.id,
+        expires_at=second.expires_at,
+    )
+
+
+def create_order(
+    session: Session,
+    user: User,
+    restaurant: Restaurant,
+    dishes: list[tuple[Dish, int]],
+    total: int,
+    now: datetime,
+) -> Order:
+    """The caller has made every check, in the same transaction. Each dish comes once."""
+    order = Order(
+        user_id=user.id,
+        restaurant_id=restaurant.id,
+        status="PLACED",
+        total=total,
+        address=delivery_address(user),
+        created_at=now,
+    )
+    _set_status(session, order, "PLACED", now)
+    session.add_all(
+        OrderItem(
+            order_id=order.id,
+            dish_id=dish.id,
+            name=dish.name,
+            price=dish.price,
+            quantity=quantity,
+        )
+        for dish, quantity in dishes
+    )
+    return order
+
+
 def _place(session: Session, user: User, confirmation_id: str) -> PlacedOut | SecondConfirmationOut:
     """One transaction: if any step fails, nothing changes, not even the confirmation."""
     now = utcnow()
     with transaction(session):
-        # One UPDATE checks and uses it, so two requests can never both succeed.
-        used = session.exec(
-            update(Confirmation)
-            .where(
-                col(Confirmation.id) == confirmation_id,
-                col(Confirmation.user_id) == user.id,
-                col(Confirmation.used_at).is_(None),
-                col(Confirmation.expires_at) > now,
-            )
-            .values(used_at=now)
-            .returning(col(Confirmation.cart_hash), col(Confirmation.step))
-        ).one_or_none()
-        if used is None:
-            raise AppError(
-                "INVALID_CONFIRMATION",
-                "This confirmation is wrong, expired or already used. Preview the order again",
-            )
-
+        used = use_confirmation(session, user, confirmation_id, now)
         lock_cart(session, user)
         lines = read_lines(session, user)
         if cart_hash(user, lines) != used.cart_hash:
@@ -188,36 +253,11 @@ def _place(session: Session, user: User, confirmation_id: str) -> PlacedOut | Se
             check_can_order(user, dish, restaurant, "place")
 
         total = lines_total(lines)
-        if _needs_second_yes(total) and used.step != 2:
-            second = _add_confirmation(session, user, used.cart_hash, total, step=2)
-            limit = get_settings().second_confirmation_above
-            return SecondConfirmationOut(
-                total=total,
-                message=f"Not placed yet. The total is ₹{total:,}, which is above ₹{limit:,}. "
-                "Ask the user again, then use the new confirmation_id",
-                confirmation_id=second.id,
-                expires_at=second.expires_at,
-            )
+        if needs_second_yes(total) and used.step != 2:
+            return second_confirmation(session, user, used.cart_hash, total)
 
-        order = Order(
-            user_id=user.id,
-            restaurant_id=lines[0][2].id,
-            status="PLACED",
-            total=total,
-            address=delivery_address(user),
-            created_at=now,
-        )
-        _set_status(session, order, "PLACED", now)
-        session.add_all(
-            OrderItem(
-                order_id=order.id,
-                dish_id=dish.id,
-                name=dish.name,
-                price=dish.price,
-                quantity=item.quantity,
-            )
-            for item, dish, _ in lines
-        )
+        dishes = [(dish, item.quantity) for item, dish, _ in lines]
+        order = create_order(session, user, lines[0][2], dishes, total, now)
         empty_cart(session, user)
         session.flush()
         return PlacedOut(**get_order(session, user, order.id).model_dump())
@@ -282,13 +322,21 @@ def latest_order(session: Session, user: User) -> OrderDetail:
 
 
 def order_history(session: Session, user: User) -> HistoryOut:
-    """The latest delivered orders, and the dishes ordered most often, the first being the usual."""
+    """The latest delivered orders, and the dishes ordered most often, the first being the usual.
+
+    Without group orders: what friends ate is not this user's usual.
+    """
+    group_orders = select(GroupCart.order_id).where(col(GroupCart.order_id).is_not(None))
     rows = session.exec(
         select(OrderItem, Order, Dish, Restaurant)
         .join(Order, col(OrderItem.order_id) == Order.id)
         .join(Dish, col(OrderItem.dish_id) == Dish.id)
         .join(Restaurant, col(Order.restaurant_id) == Restaurant.id)
-        .where(Order.user_id == user.id, Order.status == "DELIVERED")
+        .where(
+            Order.user_id == user.id,
+            Order.status == "DELIVERED",
+            col(Order.id).not_in(group_orders),
+        )
         .order_by(col(Order.created_at).desc(), OrderItem.dish_id)
         .execution_options(populate_existing=True)
     ).all()

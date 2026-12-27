@@ -27,6 +27,8 @@ from app.agent.llm import BadToolCall, Model, ModelBusy, ModelFailed, Reply, Too
 from app.agent.prompt import as_model_message, recent_history, system_prompt
 from app.agent.tools import (
     CHANGES_CART,
+    GROUP_TOOL,
+    GROUP_TOOL_FOR_MODEL,
     HIDDEN_INPUTS,
     MOST_SEARCH_RESULTS,
     cart_line,
@@ -41,6 +43,7 @@ from app.agent.yes import is_clear_yes
 from app.config import get_settings
 from app.db import engine
 from app.models import Conversation, Message, User
+from app.services import groups
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +58,7 @@ BUSY = "I am getting a lot of requests right now. Please try again in a minute."
 FAILED = "Sorry, something went wrong on my side. Please try again."
 OFFER = 'I will avoid {} in this chat. Say "save my allergies" to keep that for next time.'
 NOT_PLACED = 'Your order is not placed yet. If the bill is right, say "yes" to place it.'
+STUCK_WITH_BILL = f"Sorry, I could not work that out. {NOT_PLACED}"
 
 Emit = Callable[[str, dict], Awaitable[None]]
 
@@ -185,8 +189,11 @@ class Answer:
         self.placed: dict[str, Any] | None = None
         self.ordered_before = False
         self.saw_orders = False
+        self.hosts_group = False
+        self.group_answer: str | None = None
         self.mistakes: set[str] = set()
         self.messages: list[dict] = []
+        self.reply_id: int | None = None  # the last text, which can be read aloud
         self.model_calls = self.tool_calls = self.input_tokens = self.output_tokens = 0
 
     async def run(self, app: Any, token: str) -> None:
@@ -218,6 +225,7 @@ class Answer:
                 {
                     "conversation_id": str(self.chat.id),
                     "message_id": self.message.id,
+                    "reply_id": self.reply_id,
                     "awaiting_confirmation": awaiting,
                     **usage,
                     # Part of duration_ms, but not the agent's own time.
@@ -233,7 +241,7 @@ class Answer:
                 try:
                     await self._loop()
                 except Stuck:
-                    await self._say(self._placed_line() or STUCK)
+                    await self._say(self._placed_line() or self._no_answer())
                 except ModelBusy:
                     await self._problem("RATE_LIMITED", BUSY)
                 except ModelFailed:
@@ -249,13 +257,19 @@ class Answer:
             raise RuntimeError("view_cart failed")
         self.cart = cart.structured_content
         self.ordered_before = await _db(store.has_ordered, self.chat.id)
+        self.hosts_group = await _db(groups.hosting, self.user) is not None
         rows = await _db(store.recent_messages, self.chat.id)
         offer = [] if self.chat.allergy_offer_made else self.unsaved
         self.messages = [
             {
                 "role": "system",
                 "content": system_prompt(
-                    self.user, self.chat, self.cart, self.message.content, self.may_order
+                    self.user,
+                    self.chat,
+                    self.cart,
+                    self.message.content,
+                    self.may_order,
+                    self.hosts_group,
                 ),
             },
             *recent_history([row for row in rows if row.id < self.message.id]),
@@ -281,6 +295,8 @@ class Answer:
             if self.model_calls == MOST_MODEL_CALLS:
                 break  # nobody would read the results, so do not start anything
             await self._use_tools(text, reply.tool_calls)
+            if self.group_answer and not self.needs_preview:
+                return  # code has answered, and the model could add nothing to it
         raise Stuck
 
     async def _ask(self) -> tuple[Reply, str]:
@@ -298,7 +314,8 @@ class Answer:
             hidden.add("place_order")
         if not self.unsaved:
             hidden.add("save_allergies")
-        return [for_model(tool) for name, tool in self.tools.items() if name not in hidden]
+        tools = [for_model(tool) for name, tool in self.tools.items() if name not in hidden]
+        return [*tools, GROUP_TOOL_FOR_MODEL] if self.hosts_group else tools
 
     def _may_say_placed(self) -> bool:
         if self.placed or self.saw_orders:
@@ -315,7 +332,7 @@ class Answer:
                 line = f"Your order: {cart_line(preview.data)} Shall I place it?"
                 await self._say(line if not text else f"\n\n{line}")
         elif not text:
-            await self._say(self._placed_line() or STUCK)
+            await self._say(self._placed_line() or self._no_answer())
         if offer:
             # From code, because the model sometimes leaves it out.
             names = " and ".join(name.replace("_", " ") for name in offer)
@@ -341,6 +358,13 @@ class Answer:
             await self._save_result(call.id, call.name, result)
             if result.ok and call.name in CHANGES_CART:
                 removed = call.name == "clear_cart" or arguments.get("quantity") == 0
+        if self.group_answer:
+            await self.emit(
+                "text", {"text": f"\n\n{self.group_answer}" if text else self.group_answer}
+            )
+            await self._save(
+                Message(role="assistant", content=self.group_answer, tool_name=GROUP_TOOL)
+            )
         # Made here to save a model call. After a removal the model may still be adding the
         # other half of a swap, so then it waits for the end.
         if self.needs_preview and self.cart["items"] and not removed:
@@ -367,6 +391,10 @@ class Answer:
         self.mistakes.add(what)
 
     async def _use_tool(self, call: ToolCall) -> tuple[Result, dict]:
+        if call.name == GROUP_TOOL and self.hosts_group:
+            only_missing = json.loads(self._clean(call)).get("only_missing") is True
+            self.group_answer = await _db(groups.spoken_status, self.user, only_missing)
+            return Result(True, "The user was shown the answer.", "Your group order."), {}
         tool = self.tools.get(call.name)
         if tool is None:
             return Result(False, "There is no such tool.", "That did not work."), {}
@@ -560,6 +588,8 @@ class Answer:
         self.messages.append(as_model_message(message))
         with anyio.CancelScope(shield=True):
             await _db(store.add_messages, message)
+        if message.role == "assistant" and message.content:
+            self.reply_id = message.id
 
     async def _save_result(self, call_id: str, name: str, result: Result) -> None:
         await self._save(
@@ -585,6 +615,11 @@ class Answer:
         if self.placed is None:
             return None
         return f"Your order is placed. Total ₹{self.placed['total']:,}."
+
+    def _no_answer(self) -> str:
+        """With a bill waiting, say what to do about it. "Say it differently" would not help."""
+        waiting = self.chat.pending_confirmation_id and self.cart["items"]
+        return STUCK_WITH_BILL if waiting and not self.needs_preview else STUCK
 
     async def _problem(self, code: str, message: str) -> None:
         """If the order went through before the problem, that is what the user must hear."""

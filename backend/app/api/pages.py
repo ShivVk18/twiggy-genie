@@ -9,7 +9,7 @@ from app.config import BACKEND_DIR
 
 DIST = BACKEND_DIR.parent / "frontend" / "dist"
 LANDING = {"/": "index.html"}
-APP = dict.fromkeys(("/chat", "/login", "/orders", "/profile"), "app.html")
+APP = dict.fromkeys(("/chat", "/login", "/orders", "/profile", "/group"), "app.html")
 FILES = {"/mascot.png": "mascot.png", "/favicon.svg": "favicon.svg"}
 
 PAGE_HEADERS = {

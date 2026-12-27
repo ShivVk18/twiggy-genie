@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api import auth, chat, health, me, pages, shop, web
+from app.api import auth, chat, groups, health, me, pages, shop, voice, web
 from app.mcp.server import http_app, mcp
 from app.services.errors import AppError
 from app.simulator import Simulator
@@ -36,6 +36,8 @@ app.include_router(web.router)
 app.include_router(me.router)
 app.include_router(shop.router)
 app.include_router(chat.router)
+app.include_router(voice.router)
+app.include_router(groups.router)
 pages.add_pages(app)
 # Last, because a mount at "/" takes every request that no route above it matched.
 app.mount("/", http_app())

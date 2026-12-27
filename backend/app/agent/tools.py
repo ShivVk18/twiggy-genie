@@ -15,6 +15,26 @@ HIDDEN_INPUTS = {
     "add_to_cart": {"exclude_allergens"},
     "save_allergies": {"allergens"},
 }
+# Not on /mcp: it is only for the host's own chat, and its answer goes past the model, because it
+# holds names that strangers chose.
+GROUP_TOOL = "view_group_order"
+GROUP_TOOL_FOR_MODEL = {
+    "type": "function",
+    "function": {
+        "name": GROUP_TOOL,
+        "description": "Show the user their group order: what everyone has added, or who has not "
+        "added anything yet. The user sees the answer directly, and you do not.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "only_missing": {
+                    "type": "boolean",
+                    "description": "True for only who has not ordered yet",
+                }
+            },
+        },
+    },
+}
 CHANGES_CART = {"add_to_cart", "update_cart_item", "clear_cart"}
 MOST_SEARCH_RESULTS = 8
 

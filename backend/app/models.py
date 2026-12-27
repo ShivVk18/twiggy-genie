@@ -105,6 +105,101 @@ class GuestStart(SQLModel, table=True):
     created_at: datetime = created_at()
 
 
+class GroupCart(SQLModel, table=True):
+    """One order that several people fill. It has nothing to do with anybody's own cart."""
+
+    __tablename__ = "group_carts"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'locked', 'placed', 'cancelled')", name="status"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    host_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
+    restaurant_id: str = Field(foreign_key="restaurants.id", index=True)
+    # Of the token in the link. The token itself is stored nowhere.
+    link_hash: str = Field(unique=True)
+    link_cancelled: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+    status: str = Field(default="open", sa_column_kwargs={"server_default": text("'open'")})
+    # Goes up with every change, so that a page knows when to read it all again.
+    version: int = Field(default=1, sa_column_kwargs={"server_default": text("1")})
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True))
+    order_id: UUID | None = Field(
+        default=None, foreign_key="orders.id", ondelete="SET NULL", unique=True
+    )
+    created_at: datetime = created_at()
+
+
+class GroupMember(SQLModel, table=True):
+    """A person in a group. The host has an account, and friends have only this row."""
+
+    __tablename__ = "group_members"
+    __table_args__ = (
+        CheckConstraint("diet IN ('jain', 'veg', 'eggetarian', 'nonveg')", name="diet"),
+        # The host's diet and allergies are read from the profile. A friend always has a diet.
+        CheckConstraint("(user_id IS NULL) = (diet IS NOT NULL)", name="host_or_friend"),
+        CheckConstraint("(user_id IS NULL) = (token_hash IS NOT NULL)", name="one_way_in"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    group_id: UUID = Field(foreign_key="group_carts.id", ondelete="CASCADE", index=True)
+    # Set only for the host.
+    user_id: UUID | None = Field(
+        default=None, foreign_key="users.id", ondelete="CASCADE", index=True
+    )
+    token_hash: str | None = Field(default=None, unique=True)
+    name: str = Field(sa_column_kwargs={"comment": "UNTRUSTED TEXT. Never send it to an LLM."})
+    diet: str | None = None
+    allergens: list[str] = Field(default_factory=list, sa_column=text_array())
+    created_at: datetime = created_at()
+
+
+class GroupItem(SQLModel, table=True):
+    __tablename__ = "group_items"
+    __table_args__ = (CheckConstraint("quantity > 0", name="quantity"),)
+
+    # The person it is for.
+    member_id: UUID = Field(primary_key=True, foreign_key="group_members.id", ondelete="CASCADE")
+    dish_id: str = Field(primary_key=True, foreign_key="dishes.id", index=True)
+    quantity: int
+    note: str | None = Field(
+        default=None, sa_column_kwargs={"comment": "UNTRUSTED TEXT. Never send it to an LLM."}
+    )
+
+
+class VoiceUse(SQLModel, table=True):
+    """One request to a speech provider. For the limits and the cost: no audio and no text."""
+
+    __tablename__ = "voice_uses"
+    __table_args__ = (
+        CheckConstraint("kind IN ('stt', 'tts')", name="kind"),
+        Index(None, "kind", "created_at"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    # Kept without the user after a deletion, because the day's total must not shrink.
+    user_id: UUID | None = Field(
+        default=None, foreign_key="users.id", ondelete="SET NULL", index=True
+    )
+    kind: str  # stt: speech to text. tts: text to speech
+    provider: str
+    # The second try of one request, so it does not count again for the user.
+    is_fallback: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+    amount: float  # seconds for stt, characters for tts
+    cost_rupees: float
+    ok: bool | None = None  # empty while it runs, and it then counts as used
+    created_at: datetime = created_at()
+
+
+class VoiceLine(SQLModel, table=True):
+    """The audio of a fixed line, such as "Order placed". Made once, then used for everybody."""
+
+    __tablename__ = "voice_lines"
+
+    key: str = Field(primary_key=True)  # of the words, the model and the speaker
+    audio: bytes
+    created_at: datetime = created_at()
+
+
 class Restaurant(SQLModel, table=True):
     __tablename__ = "restaurants"
 
@@ -169,6 +264,10 @@ class Confirmation(SQLModel, table=True):
 
     id: str = Field(primary_key=True)  # cnf_ and a random part that cannot be guessed
     user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
+    # Set when it is for a group's cart. It can then never place the user's own cart.
+    group_id: UUID | None = Field(
+        default=None, foreign_key="group_carts.id", ondelete="CASCADE", index=True
+    )
     cart_hash: str
     total: int
     # 2 means the user has already said yes once to a large order.

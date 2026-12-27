@@ -3,19 +3,21 @@ import { Button } from '@/components/ui/button'
 import { ApiError, call, EXPIRED, expired, explain } from './api'
 import { chatId, draft } from './memory'
 import { ChatPage } from './pages/chat'
+import { GroupPage } from './pages/group'
 import { OrdersPage } from './pages/orders'
 import { ProfilePage, SetupPage } from './pages/profile'
 import { SignInPage } from './pages/sign-in'
 import type { Me } from './types'
 
-const TITLES: Record<string, string> = { '/orders': 'Your orders', '/profile': 'Your profile', '/login': 'Log in' }
+const TITLES: Record<string, string> = { '/orders': 'Your orders', '/profile': 'Your profile', '/group': 'Group order', '/login': 'Log in' }
 
-/** Four addresses, each a normal page load, so there is no router. */
+/** A few addresses, each a normal page load, so there is no router. */
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>()
   const [note, setNote] = useState('')
   const [problem, setProblem] = useState('')
   const path = location.pathname
+  const invited = path === '/group' && location.hash.length > 1 // a friend needs no account
 
   const load = useCallback(() => {
     setProblem('')
@@ -34,8 +36,8 @@ export function App() {
     return () => expired.removeEventListener('expired', gone)
   }, [load])
   useEffect(() => {
-    document.title = `${(me === null ? 'Log in' : TITLES[path]) ?? 'Chat'} | Twiggy Genie`
-  }, [me, path])
+    document.title = `${(me === null && !invited ? 'Log in' : TITLES[path]) ?? 'Chat'} | Twiggy Genie`
+  }, [me, path, invited])
 
   const enter = (next: Me) => {
     setNote('')
@@ -62,8 +64,10 @@ export function App() {
     )
   }
   if (me === undefined) return <p role="status" className="grid min-h-dvh place-content-center text-muted-foreground">Opening…</p>
+  if (invited) return <GroupPage key={me?.email ?? ''} me={me} onLogOut={logOut} />
   if (me === null) return <SignInPage note={note} onEnter={enter} />
   if (!me.profile.diet || !me.profile.city) return <SetupPage me={me} onSaved={enter} />
+  if (path === '/group') return <GroupPage key={me.email} me={me} onLogOut={logOut} />
   if (path === '/orders') return <OrdersPage onLogOut={logOut} />
   if (path === '/profile') return <ProfilePage me={me} onSaved={setMe} onLogOut={logOut} />
   if (path === '/login') history.replaceState(null, '', '/chat')

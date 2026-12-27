@@ -3,17 +3,17 @@ import { DropdownMenu } from 'radix-ui'
 import { Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-const LINKS = [['/chat', 'Chat'], ['/orders', 'Orders'], ['/profile', 'Profile']]
+const LINKS = [['/chat', 'Chat'], ['/group', 'Group order'], ['/orders', 'Orders'], ['/profile', 'Profile']]
 const LINK = 'rounded-lg px-3 py-2.5 text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground'
 
 /** Room for the mascot on the left, and for buttons of the page on the right. */
-export function Header({ genie, children, onLogOut }: { genie?: ReactNode; children?: ReactNode; onLogOut(): void }) {
+export function Header({ genie, children, crowded, onLogOut }: { genie?: ReactNode; children?: ReactNode; /** No room for the name on a small phone. */ crowded?: boolean; onLogOut(): void }) {
   const here = location.pathname
   return (
     <header className="border-b border-border bg-background">
       <div className="flex h-18 items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:h-21">
         {genie}
-        <a href="/" className="mr-auto truncate rounded-lg py-2 text-lg font-medium tracking-tight sm:text-xl">{genie ? <><span className="hidden min-[430px]:inline">Twiggy </span>Genie</> : 'Twiggy Genie'}</a>
+        <a href="/" className="mr-auto truncate rounded-lg py-2 text-lg font-medium tracking-tight sm:text-xl">{genie ? <><span className="hidden min-[430px]:inline">Twiggy </span><span className={crowded ? 'max-[429px]:sr-only' : undefined}>Genie</span></> : 'Twiggy Genie'}</a>
         {children}
         <nav aria-label="Main" className="hidden items-center lg:flex">
           {LINKS.map(([to, name]) => <a key={to} href={to} aria-current={here === to ? 'page' : undefined} className={LINK}>{name}</a>)}
