@@ -8,6 +8,7 @@ import { call, explain } from '../api'
 import { count, rupees } from '../format'
 import { Genie } from '../parts/genie'
 import { Header } from '../parts/header'
+import { Loader } from '../parts/loader'
 import { STATUS_NAMES } from '../parts/order-card'
 import { SpendChart } from '../parts/spend-chart'
 import { VegMark } from '../parts/veg-mark'
@@ -87,7 +88,7 @@ export function HomePage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
             <Button type="submit">Ask Genie</Button>
           </form>
 
-          <div role="group" aria-label="Cuisine" className="mt-7 flex flex-wrap gap-2">
+          <div role="group" aria-label="Cuisine" className="reveal mt-7 flex flex-wrap gap-2">
             {['', ...cuisines].map((name) => (
               <button key={name} type="button" aria-pressed={cuisine === name} onClick={() => setCuisine(name)} className="min-h-11 cursor-pointer rounded-full bg-secondary px-5 text-[0.9375rem] font-medium transition-colors hover:bg-disc aria-pressed:bg-espresso aria-pressed:text-ivory">{name || 'All'}</button>
             ))}
@@ -96,9 +97,9 @@ export function HomePage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
           <h2 className="mt-7 mb-3 text-lg tracking-tight">Best rated in {me.profile.city}, and fine for you</h2>
           {problem && <p role="alert" className="mb-3 rounded-2xl bg-secondary px-4 py-3">{problem}</p>}
           <p role="status" className={said ? 'mb-3' : 'sr-only'}>{said}</p>
-          {!found && <p className="text-muted-foreground">Loading…</p>}
+          {!found && <Loader>Finding what is good today…</Loader>}
           {found?.length === 0 && !problem && <p className="text-muted-foreground">Nothing here fits your diet and allergies right now.</p>}
-          <ul className="grid gap-3 sm:grid-cols-2 min-[100rem]:grid-cols-3">
+          <ul className="reveal grid gap-3 sm:grid-cols-2 min-[100rem]:grid-cols-3">
             {best(found ?? []).map((dish, i) => (
               <li key={dish.id} data-dish={dish.id} className={cn('flex min-h-44 flex-col rounded-3xl p-5', TINTS[i % TINTS.length])}>
                 <p className="flex items-center gap-2.5 text-[0.9375rem]">
@@ -118,14 +119,14 @@ export function HomePage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
             ))}
           </ul>
 
-          <a href="/connect" className="on-dark mt-3 flex items-center gap-4 rounded-3xl bg-background p-5 text-foreground">
+          {found && <a href="/connect" className="on-dark mt-3 flex items-center gap-4 rounded-3xl bg-background p-5 text-foreground">
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-disc"><Plug aria-hidden="true" className="size-5" /></span>
             <span className="min-w-0 flex-1"><span className="block font-medium">Use Genie in your own assistant</span><span className="block text-[0.9375rem] text-muted-foreground">Claude, Codex, Antigravity, Cursor and more, over MCP</span></span>
             <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-          </a>
+          </a>}
         </main>
 
-        <aside aria-label="You" className="on-sand flex min-w-0 flex-col gap-3 rounded-[2rem] bg-background p-4 lg:max-h-[64rem] lg:overflow-y-auto">
+        <aside aria-label="You" className="reveal on-sand flex min-w-0 flex-col gap-3 rounded-[2rem] bg-background p-4 lg:max-h-[64rem] lg:overflow-y-auto">
           <div className="grid justify-items-center gap-2 pt-4 pb-2 text-center">
             <Genie mood="happy" className="w-18 rounded-full" />
             <p className="max-w-full truncate text-xl font-medium tracking-tight">{me.name}</p>
@@ -136,7 +137,7 @@ export function HomePage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
           {orders && <SpendChart orders={orders} />}
           <h2 className="mt-2 px-1 text-lg tracking-tight">Latest orders</h2>
           {orders?.length === 0 && <p className="px-1 text-muted-foreground">Your orders will show up here.</p>}
-          <ul className="grid gap-3">
+          <ul className="reveal grid gap-3">
             {orders?.slice(0, 3).map((order) => (
               <li key={order.id}>
                 <a href="/orders" className="relative block overflow-hidden rounded-3xl bg-ivory p-5">

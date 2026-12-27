@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { ArrowDown, ShoppingBag, SquarePen, Volume2, VolumeX, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { count, rupees } from '../format'
 import { BillCard } from '../parts/bill-card'
 import { CartPanel } from '../parts/cart-panel'
@@ -9,6 +10,7 @@ import { Composer } from '../parts/composer'
 import { DeliveryTime } from '../parts/delivery-time'
 import { Genie } from '../parts/genie'
 import { Header } from '../parts/header'
+import { Loader } from '../parts/loader'
 import { OrderCard, STATUS_NAMES } from '../parts/order-card'
 import { RichText } from '../parts/rich-text'
 import { ToolLine } from '../parts/tool-line'
@@ -155,8 +157,8 @@ export function ChatPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
         <main className="relative flex min-h-0 min-w-0 flex-col">
           <h1 className="sr-only">Chat with Genie</h1>
           <div ref={log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Messages" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 -outline-offset-2 sm:px-6">
-            <div className="mx-auto flex min-h-full max-w-3xl flex-col 2xl:max-w-4xl gap-8 py-6">
-              {loading && <p className="text-muted-foreground">Opening your chat…</p>}
+            <div className={cn('mx-auto flex min-h-full max-w-3xl flex-col gap-8 py-6 2xl:max-w-4xl', !loading && 'rise')}>
+              {loading && <Loader className="my-auto">Opening your chat…</Loader>}
               {!loading && !turns.length && !notice && (
                 <div className="my-auto grid gap-6">
                   <div>

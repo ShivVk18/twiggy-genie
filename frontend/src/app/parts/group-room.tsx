@@ -8,6 +8,7 @@ import { count, rupees, words } from '../format'
 import type { Group, GroupDish, GroupItem, GroupMember } from '../types'
 import { useGroup } from '../use-group'
 import { GroupBillCard, ShareLink } from './group-host'
+import { Loader } from './loader'
 import { OrderCard, Steps } from './order-card'
 import { DIETS } from './profile-fields'
 import { VegMark } from './veg-mark'
@@ -20,7 +21,7 @@ export function GroupRoom({ id, header }: { id: string; header: ReactNode }) {
   const { group, connected, problem, gone } = room
   const [tab, setTab] = useState<'menu' | 'cart'>('menu')
   if (gone) return <>{header}<Message title="You are not in this group order now">To come back, ask the host for a link.</Message></>
-  if (!group) return <>{header}<p role="status" className="p-6 text-muted-foreground">{connected ? 'Opening…' : 'No connection. Trying again…'}</p></>
+  if (!group) return <>{header}<Loader className="min-h-[60dvh]">{connected ? 'Opening…' : 'No connection. Trying again…'}</Loader></>
 
   const me = group.members.find((m) => m.is_you)!
   const host = group.members.find((m) => m.is_host)!
@@ -98,10 +99,10 @@ function MenuList({ group, me, setItem }: { group: Group; me: GroupMember; setIt
       </p>
       <Input type="search" aria-label="Search the menu" placeholder="Search the menu" value={search} onChange={(e) => setSearch(e.target.value)} />
       {problem && <p role="alert" className="mt-4">{problem}</p>}
-      {!dishes && !problem && <p role="status" className="mt-4 text-muted-foreground">Loading…</p>}
+      {!dishes && !problem && <Loader>Fetching the menu…</Loader>}
       {shown?.length === 0 && <p className="mt-4 text-muted-foreground">No dish with that name.</p>}
-      <ul className="mt-2">
-        {shown?.map((dish) => {
+      {shown && <ul className="rise mt-2">
+        {shown.map((dish) => {
           const quantity = me.items.find((i) => i.dish_id === dish.id)?.quantity ?? 0
           return (
             <li key={dish.id} data-dish={dish.id} className="flex items-center gap-3 border-b border-border py-3">
@@ -116,7 +117,7 @@ function MenuList({ group, me, setItem }: { group: Group; me: GroupMember; setIt
             </li>
           )
         })}
-      </ul>
+      </ul>}
     </section>
   )
 }

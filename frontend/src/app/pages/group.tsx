@@ -5,6 +5,7 @@ import { call, explain } from '../api'
 import { groupLink } from '../memory'
 import { GroupRoom } from '../parts/group-room'
 import { Header } from '../parts/header'
+import { Loader } from '../parts/loader'
 import { AllergyField, DietField, Field, Submit } from '../parts/profile-fields'
 import type { Diet, Group, GroupLink, GroupRestaurant, Me } from '../types'
 
@@ -47,7 +48,7 @@ export function GroupPage({ me, onLogOut }: { me: Me | null; onLogOut(): void })
     <>
       {me ? <Header onLogOut={onLogOut} /> : <PlainHeader />}
       <main className="mx-auto max-w-xl px-4 py-8 xl:max-w-4xl sm:px-6 sm:py-12">
-        {place.at === 'opening' && <p role="status" className="text-muted-foreground">Opening…</p>}
+        {place.at === 'opening' && <Loader>Opening…</Loader>}
         {place.at === 'problem' && (
           <div className="grid justify-items-start gap-5">
             <h1 className="text-4xl leading-[1.05] sm:text-5xl">Group order</h1>
@@ -145,9 +146,9 @@ function CreateForm({ me, onCreated }: { me: Me; onCreated(token: string, group:
         <Field label="Your name" hint="(your friends see this)"><Input name="name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <fieldset>
           <legend className="mb-2 font-medium">Which restaurant?</legend>
-          {!all && !problem && <p role="status" className="text-muted-foreground">Loading…</p>}
+          {!all && !problem && <Loader>Looking for open kitchens…</Loader>}
           {all?.length === 0 && <p>No restaurant near you is open now.</p>}
-          <div className="grid max-h-96 overflow-y-auto rounded-2xl border border-border xl:max-h-[32rem] xl:grid-cols-2">
+          <div className="rise grid max-h-96 overflow-y-auto rounded-2xl border border-border xl:max-h-[32rem] xl:grid-cols-2">
             {all?.map((r) => (
               <label key={r.id} className="flex min-h-14 cursor-pointer items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0 xl:[&:nth-last-child(2):nth-child(odd)]:border-b-0 has-checked:bg-secondary">
                 <input type="radio" name="restaurant" value={r.id} checked={chosen === r.id} onChange={() => setChosen(r.id)} className="size-5 shrink-0 accent-primary" />

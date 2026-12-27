@@ -7,6 +7,7 @@ import { groupLink } from '../memory'
 import type { Group, GroupAnswer, GroupBill } from '../types'
 import type { useGroup } from '../use-group'
 import { VegMark } from './veg-mark'
+import { Spinner } from './loader'
 
 interface Props {
   group: Group
@@ -73,7 +74,7 @@ export function GroupBillCard({ group, busy, act }: Props) {
     return (
       <section aria-label="Your bill" className="grid gap-4">
         <p>The cart is locked. Nobody can change it now.</p>
-        <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void show()}>{busy ? 'One moment…' : 'Show the bill'}</Button>{unlock}</div>
+        <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void show()}>{busy ? <><Spinner />One moment…</> : 'Show the bill'}</Button>{unlock}</div>
       </section>
     )
   }

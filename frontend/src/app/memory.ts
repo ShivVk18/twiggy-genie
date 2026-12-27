@@ -1,3 +1,5 @@
+import type { Me } from './types'
+
 /** What this browser remembers. None of it is secret: the server checks who may read a chat. */
 
 const read = (store: () => Storage, key: string) => {
@@ -37,4 +39,15 @@ export const groupLink = {
     return group === id && token ? token : ''
   },
   set: (id: string, token: string) => write(long, 'genie:group', `${id}:${token}`),
+}
+/** Who is using this tab, so that the next page can be drawn before the server has answered. */
+export const lastMe = {
+  get: (): Me | undefined => {
+    try {
+      return JSON.parse(read(tab, 'genie:me')) as Me
+    } catch {
+      return undefined
+    }
+  },
+  set: (me: Me | null) => write(tab, 'genie:me', me ? JSON.stringify(me) : ''),
 }

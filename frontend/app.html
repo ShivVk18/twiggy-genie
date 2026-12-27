@@ -7,9 +7,44 @@
     <meta name="theme-color" content="#fbf8f5" />
     <meta name="robots" content="noindex" />
     <title>Twiggy Genie</title>
+    <style>
+      /* Here and not in app.css, because the loader is on the screen before that file has arrived. */
+      html { background: #fbf8f5; }
+      body { margin: 0; font-family: "Host Grotesk Variable", system-ui, sans-serif; }
+      .loader p { margin: 0; }
+      /* The loader. It waits a moment, so that a quick answer shows no flash of it. */
+      .loader { display: grid; justify-items: center; align-content: center; gap: 0.75rem; color: var(--muted-foreground, #6d5a4e); animation: loader-in 0.3s ease-out 0.35s backwards; }
+      /* Over the page, until loader.tsx fades it out. Not shown at all when the page is quick. */
+      .loader-first { position: fixed; inset: 0; z-index: 60; background: #fbf8f5; animation-delay: 0.4s; }
+      .loader-page { min-height: 100dvh; font-size: 1.125rem; }
+      .cloche { width: 7.5rem; height: auto; overflow: visible; }
+      .loader-page .cloche { width: 11rem; }
+      .cloche-lid, .cloche-plate { fill: var(--brown, #80614d); }
+      .cloche-lid { transform-origin: 98px 88px; animation: cloche-lift 2.4s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
+      .cloche-shine { fill: none; stroke: var(--ivory, #fbf8f5); stroke-width: 4; stroke-linecap: round; opacity: 0.55; }
+      .cloche-food { fill: var(--soft-dark, #cdbcae); }
+      .cloche-steam path { fill: none; stroke: var(--soft-dark, #cdbcae); stroke-width: 4; stroke-linecap: round; opacity: 0; animation: cloche-steam 2.4s ease-out infinite; }
+      .cloche-steam path:nth-child(2) { animation-delay: 0.12s; }
+      .cloche-steam path:nth-child(3) { animation-delay: 0.24s; }
+      @keyframes loader-in { from { opacity: 0; } }
+      @keyframes cloche-lift {
+        0%, 12%, 88%, 100% { transform: none; }
+        6% { transform: rotate(-2deg); }
+        38%, 66% { transform: translateY(-9px) rotate(32deg); }
+      }
+      @keyframes cloche-steam {
+        0%, 24% { opacity: 0; transform: translateY(16px); }
+        46% { opacity: 1; }
+        74%, 100% { opacity: 0; transform: translateY(-16px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .loader, .loader * { animation: none !important; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="loader" role="status" class="loader loader-page loader-first"><svg class="cloche" viewBox="0 0 120 112" width="120" height="112" aria-hidden="true"><g class="cloche-steam"><path d="M44 66q-7-9 0-18t0-18"/><path d="M60 62q-7-9 0-18t0-18"/><path d="M76 66q-7-9 0-18t0-18"/></g><path class="cloche-food" d="M34 88a26 17 0 0 1 52 0z"/><g class="cloche-lid"><circle cx="60" cy="43" r="5"/><path d="M20 88a40 40 0 0 1 80 0z"/><path class="cloche-shine" d="M33 79a28 28 0 0 1 17-19"/></g><rect class="cloche-plate" x="10" y="91" width="100" height="7" rx="3.5"/></svg><p>Opening…</p></div>
     <noscript>The chat with Twiggy Genie needs JavaScript.</noscript>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>

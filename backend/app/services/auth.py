@@ -72,6 +72,8 @@ def _is_active():
 
 def user_from_token(session: Session, raw: str) -> User | None:
     """The one place that turns a bearer token into a user."""
+    if not raw:
+        return None  # a visitor who is not logged in need not wait for the database
     return session.exec(
         select(User)
         .join(ApiToken, col(ApiToken.user_id) == User.id)

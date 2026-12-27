@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { Diet } from '../types'
+import { Spinner } from './loader'
 
 export const DIETS: [Diet, string][] = [['veg', 'Veg'], ['jain', 'Jain'], ['eggetarian', 'Veg and egg'], ['nonveg', 'Everything']]
 const ALLERGENS = [['peanut', 'Peanut'], ['tree_nut', 'Tree nut'], ['dairy', 'Dairy'], ['gluten', 'Gluten'], ['soy', 'Soy'], ['egg', 'Egg'], ['shellfish', 'Shellfish']]
@@ -61,7 +62,7 @@ export function Submit({ busy, problem, children }: { busy: boolean; problem: st
   return (
     <div className="grid gap-3">
       {problem && <p role="alert" className="rounded-xl bg-secondary px-4 py-2.5">{problem}</p>}
-      <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:justify-self-start sm:px-8">{children}</Button>
+      <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:justify-self-start sm:px-8">{busy && <Spinner />}{children}</Button>
     </div>
   )
 }

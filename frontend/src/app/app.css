@@ -15,3 +15,25 @@ html.app body:has([data-rail]) { padding-left: 6.5rem; }
   to { transform: scaleX(0); }
 }
 .countdown { transform-origin: left; animation: genie-countdown linear forwards; }
+
+/*
+ * How things arrive: they rise a little and fade in, one after the other. An animation starts when
+ * something is put on the page, so what replaces a loader does this too. The rail stays still,
+ * because it is the same on every page.
+ */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+html.app main > *, .reveal > *, .rise { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+html.app main > :nth-child(2), .reveal > :nth-child(2) { animation-delay: 0.05s; }
+html.app main > :nth-child(3), .reveal > :nth-child(3) { animation-delay: 0.1s; }
+html.app main > :nth-child(4), .reveal > :nth-child(4) { animation-delay: 0.15s; }
+html.app main > :nth-child(5), .reveal > :nth-child(5) { animation-delay: 0.2s; }
+html.app main > :nth-child(n + 6), .reveal > :nth-child(n + 6) { animation-delay: 0.25s; }
+@keyframes grow {
+  from { transform: scaleY(0); }
+}
+.grow { transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s backwards; }
+@media (prefers-reduced-motion: reduce) {
+  html.app main > *, .reveal > *, .rise, .grow { animation: none; }
+}

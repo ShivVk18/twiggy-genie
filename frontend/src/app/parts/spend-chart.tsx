@@ -36,7 +36,7 @@ export function SpendChart({ orders }: { orders: OrderBrief[] }) {
         {months.map((m, i) => (
           <div key={m.name} onPointerEnter={() => setOver(i)} className="grid gap-1.5">
             <div className="flex h-24 items-end border-b border-border">
-              {m.total > 0 && <div className={`w-full rounded-t-sm transition-colors ${shown === m ? 'bg-primary' : 'bg-primary/45'}`} style={{ height: `${Math.max(4, (m.total / most) * 100)}%` }} />}
+              {m.total > 0 && <div className={`grow w-full rounded-t-sm transition-colors ${shown === m ? 'bg-primary' : 'bg-primary/45'}`} style={{ height: `${Math.max(4, (m.total / most) * 100)}%` }} />}
             </div>
             <span className={`rounded-full text-center text-xs leading-5 ${shown === m ? 'bg-espresso text-ivory' : 'text-muted-foreground'}`}>{m.name}</span>
           </div>

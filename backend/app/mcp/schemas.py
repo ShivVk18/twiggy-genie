@@ -7,10 +7,15 @@ from datetime import datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 Rupees = Annotated[int, Field(description="Indian rupees")]
 Minutes = Annotated[int | None, Field(description="Estimated delivery time in minutes")]
+# JSON Schema's "time" format needs a UTC offset, which these do not have. Clients that check it
+# refuse the whole answer, so the schema says only that this is a string.
+LocalTime = Annotated[
+    time, WithJsonSchema({"type": "string", "description": "Local time in India, as HH:MM:SS"})
+]
 
 
 class Output(BaseModel):
@@ -58,8 +63,8 @@ class SearchResult(Output):
 
 
 class ListedRestaurant(RestaurantResult):
-    opens_at: time
-    closes_at: time
+    opens_at: LocalTime
+    closes_at: LocalTime
 
 
 class RestaurantsResult(Output):
@@ -69,8 +74,8 @@ class RestaurantsResult(Output):
 
 
 class MenuResult(RestaurantResult):
-    opens_at: time
-    closes_at: time
+    opens_at: LocalTime
+    closes_at: LocalTime
     delivers_to_you: bool = Field(description="False: it is in another city")
     dishes: list[MenuDish]
 

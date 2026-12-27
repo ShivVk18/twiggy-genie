@@ -2,11 +2,12 @@
 
 import logging
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import anyio
 import httpx2
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel
@@ -30,7 +31,22 @@ REQUIRED = {
     "track_order",
     "cancel_order",
 }
+FORMATS = FormatChecker(formats=())
+OUTPUTS = {
+    tool.name: Draft202012Validator(tool.output_schema, format_checker=FORMATS) for tool in TOOLS
+}
 LIST_TOOLS = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+
+# Like Claude's client, and unlike the Python one: a time without a UTC offset is an error.
+@FORMATS.checks("time", raises=ValueError)
+def is_time(value):
+    return not isinstance(value, str) or time.fromisoformat(value).tzinfo is not None
+
+
+@FORMATS.checks("date-time", raises=ValueError)
+def is_date_time(value):
+    return not isinstance(value, str) or datetime.fromisoformat(value).tzinfo is not None
 
 
 @pytest.fixture
@@ -53,6 +69,7 @@ class Agent:
     async def ok(self, tool, **arguments):
         result = await self.raw(tool, **arguments)
         assert not result.is_error, result.content[0].text
+        OUTPUTS[tool].validate(result.structured_content)
         return result.structured_content
 
     async def fails(self, tool, code, **arguments):

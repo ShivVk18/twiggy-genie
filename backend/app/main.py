@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.api import auth, chat, groups, health, internal, me, pages, shop, voice, web
 from app.api.errors import add_errors
@@ -28,6 +29,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
+# Scripts and long lists. It leaves event streams alone, so an answer still arrives word by word.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
 app.include_router(health.router)
 app.include_router(internal.router)
 app.include_router(auth.router)

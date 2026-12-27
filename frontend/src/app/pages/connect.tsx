@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { call, explain } from '../api'
 import { day } from '../format'
 import { Header } from '../parts/header'
+import { Spinner } from '../parts/loader'
 import type { Me, TokenInfo } from '../types'
 
 const ASKS = ['Find me a spicy veg dinner under ₹300', 'Order one idli sambar for tomorrow at 8 pm', 'Where is my order?']
@@ -49,7 +50,7 @@ export function ConnectPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
             <h2 id="step-1" className="text-2xl tracking-tight">1. Make a token</h2>
             <p className="mt-1 mb-4 max-w-[60ch] text-muted-foreground">It lets an assistant order food as you, so treat it like a password. {me.is_guest && 'You are a guest, and nobody can log in to a guest again later. Sign up first if you want to keep your orders.'}</p>
             {made ? <p role="status" className="rounded-2xl bg-secondary px-4 py-3">Your token is filled in at step 2. Copy it now, because it is shown only once.</p>
-              : <Button disabled={busy} onClick={() => void create()}>{busy ? 'One moment…' : 'Make a token'}</Button>}
+              : <Button disabled={busy} onClick={() => void create()}>{busy ? <><Spinner />One moment…</> : 'Make a token'}</Button>}
           </section>
         </div>
         <div className="grid min-w-0 content-start gap-10">
@@ -65,7 +66,7 @@ export function ConnectPage({ me, onLogOut }: { me: Me; onLogOut(): void }) {
         {tokens.length > 0 && (
           <section aria-labelledby="tokens" className="min-w-0 xl:col-span-2">
             <h2 id="tokens" className="mb-2 text-2xl tracking-tight">Your tokens</h2>
-            <ul className="grid gap-x-8 md:grid-cols-2 2xl:grid-cols-3">
+            <ul className="reveal grid gap-x-8 md:grid-cols-2 2xl:grid-cols-3">
               {tokens.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 border-t border-border py-3">
                   <span className="min-w-0 flex-1"><span className="block font-medium break-words">{t.name}</span><span className="block text-[0.9375rem] text-muted-foreground">Made {day(t.created_at)}. Works until {day(t.expires_at)}.</span></span>

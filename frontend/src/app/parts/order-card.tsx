@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { leaveRequest } from '@/lib/handoff'
 import { cn } from '@/lib/utils'
 import { clock, rupees } from '../format'
 import type { Order, Status } from '../types'
 import { isFinal, useOrder } from '../use-order'
+import { Loader } from './loader'
 
 const STEPS: [Status, string][] = [
   ['PLACED', 'Placed'], ['ACCEPTED', 'Accepted'], ['PREPARING', 'Preparing'], ['OUT_FOR_DELIVERY', 'Out for delivery'], ['DELIVERED', 'Delivered'],
@@ -38,14 +40,21 @@ export function Steps({ status: of, history }: Pick<Order, 'status' | 'history'>
   )
 }
 
-export function OrderCard({ id, live, plain, onChange }: { id: string; live: boolean; plain?: boolean; onChange?(order: Order): void }) {
+/** Genie fills the cart and shows a new bill. Nothing is ordered before the yes to that. */
+function orderAgain(order: Order) {
+  leaveRequest(`Order the same again from ${order.restaurant.name}: ${order.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}`)
+  location.assign('/chat')
+}
+
+export function OrderCard({ id, live, again, onChange }: { id: string; live: boolean; again?: boolean; onChange?(order: Order): void }) {
   const { order, connected, problem, cancel } = useOrder(id, live, onChange)
   const [asking, setAsking] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  if (!order) return <p className="py-3 text-muted-foreground">{problem || (connected ? 'Loading your order…' : 'No connection. Trying again…')}</p>
+  if (!order && problem) return <p className="py-3 text-muted-foreground">{problem}</p>
+  if (!order) return <Loader>{connected ? 'Loading your order…' : 'No connection. Trying again…'}</Loader>
 
   return (
-    <section aria-label="Your order" data-order={order.status} className={cn('on-dark rounded-3xl bg-background p-5 text-foreground sm:p-6', !plain && 'appear')}>
+    <section aria-label="Your order" data-order={order.status} className="on-dark appear rounded-3xl bg-background p-5 text-foreground sm:p-6">
       <h2 className="text-xl leading-tight tracking-tight">{order.restaurant.name}</h2>
       <p className="mt-1 text-[0.9375rem] break-words text-muted-foreground">
         {order.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}. {rupees(order.total)} to {order.address}
@@ -56,6 +65,9 @@ export function OrderCard({ id, live, plain, onChange }: { id: string; live: boo
       <Steps status={order.status} history={order.history} />
       {!connected && <p className="mt-4 text-[0.9375rem]">Connection lost. Reconnecting…</p>}
       {problem && <p role="alert" className="mt-4 text-[0.9375rem]">{problem}</p>}
+      {again && isFinal(order.status) && (
+        <Button className="mt-6 w-full sm:w-auto" onClick={() => orderAgain(order)}><RotateCcw />Order this again</Button>
+      )}
       {CAN_CANCEL.has(order.status) && (
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {asking ? (
