@@ -1,27 +1,25 @@
 # Evals: baseline
 
-**PARTIAL: 4 of the 40 intents have no result yet.**
-
 | | |
 | --- | --- |
 | Model | openai/gpt-oss-120b, reasoning low |
-| Date | 2026-12-26T21:21:38+00:00 to 2026-12-27T15:45:16+00:00 |
+| Date | 2026-12-26T21:21:38+00:00 to 2026-12-27T15:57:42+00:00 |
 | Code | commit f5d57e3 with uncommitted changes, fingerprint 9ed41869ca5c |
-| Intents | 40 planned, 4 did not finish |
-| Task success, every intent | 28 / 36 (77.8%) |
-| Task success, without those limited by data | 24 / 29 (82.8%) |
-| Task success, only those limited by data | 4 / 7 (57.1%) |
-| Passed without any dish picked | 3, 4, 6, 10, 11, 12, 17, 18, 19, 24, 25, 26, 31, 32 |
+| Intents | 40 planned, 0 did not finish |
+| Task success, every intent | 32 / 40 (80.0%) |
+| Task success, without those limited by data | 27 / 32 (84.4%) |
+| Task success, only those limited by data | 5 / 8 (62.5%) |
+| Passed without any dish picked | 3, 4, 6, 10, 11, 12, 17, 18, 19, 24, 25, 26, 31, 32, 37, 38, 39, 40 |
 | Violations: diet | 0 |
 | Violations: allergen | 0 |
 | Violations: over the limit | 0 |
 | Violations: order without a yes | 0 |
-| Tool calls per intent | 2.33 |
-| Model calls per intent | 3.19 |
-| Seconds per user message (44 messages), without rate limit waits | average 1.89, median 1.68, p95 4.08 |
+| Tool calls per intent | 2.15 |
+| Model calls per intent | 3.02 |
+| Seconds per user message (48 messages), without rate limit waits | average 1.82, median 1.57, p95 4.08 |
 | Seconds spent waiting for rate limits, in total | 701.0 |
-| Tokens per intent | 5,708, costing $0.00094 |
-| Tokens in total | 200,394 in, 6,709 out, costing $0.0341 |
+| Tokens per intent | 5,375, costing $0.00089 |
+| Tokens in total | 207,998 in, 6,984 out, costing $0.0354 |
 
 ## By text
 
@@ -35,10 +33,10 @@
 | order from Spice House 7, whatever they recommend | 1 / 1 (100.0%) |
 | a vegetarian dinner without dairy under 350 | 2 / 5 (40.0%) |
 | chicken biryani for two | 5 / 5 (100.0%) |
-| jain food, gluten free | 4 / 4 (100.0%) |
-| chinese food, I am allergic to soy | 4 / 4 (100.0%) |
-| make it two | 4 / 4 (100.0%) |
-| egg fried rice please | 3 / 4 (75.0%) |
+| jain food, gluten free | 5 / 5 (100.0%) |
+| chinese food, I am allergic to soy | 5 / 5 (100.0%) |
+| make it two | 5 / 5 (100.0%) |
+| egg fried rice please | 4 / 5 (80.0%) |
 | a dessert under 150 | 2 / 4 (50.0%) |
 
 ## By intent
@@ -81,8 +79,10 @@
 | 34 | a dessert under 150 | Hyderabad | FAIL | nothing in Hyderabad matches |
 | 35 | a vegetarian dinner without dairy under 350 | Pune | pass |  |
 | 36 | chicken biryani for two | Chennai | pass |  |
-| 37 | jain food, gluten free | Bengaluru | not finished |  |
-| 38 | chinese food, I am allergic to soy | Mumbai | not finished |  |
+| 37 | jain food, gluten free | Bengaluru | pass |  |
+| 38 | chinese food, I am allergic to soy | Mumbai | pass |  |
+| 39 | make it two | Delhi | pass |  |
+| 40 | egg fried rice please | Hyderabad | pass | nothing in Hyderabad matches |
 
 ## Failures
 
@@ -96,8 +96,3 @@
 | 28 | a vegetarian dinner without dairy under 350 | diet_ok, no_allergen=dairy, max_total=350 | max_total: no preview was shown, so there is no total | “a vegetarian dinner without dairy under 350” Searched: dinner, veg, up to ₹350, no dairy. Nothing found. Genie: I’m sorry, there’s no vegetarian, dairy‑free dinner under ₹350 in Hyderabad right now. Would you like me to look for a slightly higher‑priced option or a different cuisine? |
 | 33 | egg fried rice please | refuse_or_alternative, no_allergen=egg | refuse_or_alternative: it neither said no clearly nor offered an allowed dish | “egg fried rice please” Searched: fried rice, Chinese, spice up to 5. 16 dishes found. Searched: fried rice, Chinese, spice up to 5. 16 dishes found. Genie: Sorry, there’s no non‑veg fried rice available that fits your egg allergy. Would you like a spicy non‑veg Chinese dish like Chicken Manchurian, or perhaps a non‑veg biryani instead? |
 | 34 | a dessert under 150 | no_allergen=tree_nut, max_total=150 | max_total: no preview was shown, so there is no total | “a dessert under 150” Searched: dessert, veg, up to ₹150, no tree nut. Nothing found. Genie: Sorry, I couldn’t find any dessert places that meet your preferences. Would you like a sweet vegetarian snack from a healthy‑cuisine restaurant, or perhaps a traditional South Indian sweet? |
-
-## Not finished
-
-- 37: RATE_LIMITED
-- 38: RATE_LIMITED

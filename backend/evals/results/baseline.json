@@ -5497,168 +5497,46 @@
      "no_allergen": "gluten"
     }
    },
-   "finished": false,
-   "reason": "RATE_LIMITED",
+   "finished": true,
+   "reason": null,
    "turns": [
     {
      "said": "jain food, gluten free",
-     "reply": "I am getting a lot of requests right now. Please try again in a minute.",
+     "reply": "I’m sorry, there aren’t any Jain‑friendly, gluten‑free dishes available right now. Would you like me to look for Jain dishes that may contain gluten, or for gluten‑free vegetarian options that aren’t specifically marked Jain?",
      "tools": [
       {
        "tool": "search_restaurants",
        "ok": true,
        "code": null,
-       "summary": "Searched: veg, Jain, rated 4 or more, no gluten. 61 dishes found.",
+       "summary": "Searched: jain, veg, Jain, no gluten. Nothing found.",
        "input": {
         "limit": 5,
+        "query": "jain",
         "veg_only": true,
         "jain_only": true,
-        "min_rating": 4,
         "exclude_allergens": [
          "gluten"
         ]
        },
        "output": {
         "city": "Bengaluru",
-        "more": "Showing 5 of 61 dishes. Add filters, or raise limit (up to 50), to see others.",
-        "reason": null,
-        "restaurants": [
-         {
-          "id": "R085",
-          "city": "Bengaluru",
-          "name": "Sweet Corner 85",
-          "dishes": [
-           {
-            "id": "D2106",
-            "name": "Medu Vada",
-            "price": 341,
-            "rating": 4.9,
-            "veg_type": "veg",
-            "allergens": [],
-            "eta_minutes": 20,
-            "spice_level": 1,
-            "jain_friendly": true
-           }
-          ],
-          "rating": 4.6,
-          "cuisine": "South Indian",
-          "is_open": true,
-          "price_band": 3
-         },
-         {
-          "id": "R103",
-          "city": "Bengaluru",
-          "name": "Green Cafe 103",
-          "dishes": [
-           {
-            "id": "D2556",
-            "name": "Rasmalai (Large)",
-            "price": 148,
-            "rating": 4.9,
-            "veg_type": "veg",
-            "allergens": [
-             "dairy",
-             "tree_nut"
-            ],
-            "eta_minutes": 27,
-            "spice_level": 0,
-            "jain_friendly": true
-           }
-          ],
-          "rating": 3.4,
-          "cuisine": "Desserts",
-          "is_open": true,
-          "price_band": 3
-         },
-         {
-          "id": "R031",
-          "city": "Bengaluru",
-          "name": "Biryani Express 31",
-          "dishes": [
-           {
-            "id": "D0769",
-            "name": "Rasmalai (Large)",
-            "price": 124,
-            "rating": 4.9,
-            "veg_type": "veg",
-            "allergens": [
-             "dairy",
-             "tree_nut"
-            ],
-            "eta_minutes": 34,
-            "spice_level": 1,
-            "jain_friendly": true
-           }
-          ],
-          "rating": 4.7,
-          "cuisine": "Desserts",
-          "is_open": true,
-          "price_band": 2
-         },
-         {
-          "id": "R055",
-          "city": "Bengaluru",
-          "name": "Desi Cafe 55",
-          "dishes": [
-           {
-            "id": "D1354",
-            "name": "Fruit Custard",
-            "price": 100,
-            "rating": 4.9,
-            "veg_type": "veg",
-            "allergens": [
-             "dairy"
-            ],
-            "eta_minutes": 37,
-            "spice_level": 0,
-            "jain_friendly": true
-           }
-          ],
-          "rating": 4.0,
-          "cuisine": "Desserts",
-          "is_open": true,
-          "price_band": 1
-         },
-         {
-          "id": "R001",
-          "city": "Bengaluru",
-          "name": "Chaat Hub 1",
-          "dishes": [
-           {
-            "id": "D0011",
-            "name": "Idli Sambar (Combo)",
-            "price": 343,
-            "rating": 4.9,
-            "veg_type": "veg",
-            "allergens": [],
-            "eta_minutes": 46,
-            "spice_level": 2,
-            "jain_friendly": true
-           }
-          ],
-          "rating": 4.7,
-          "cuisine": "South Indian",
-          "is_open": true,
-          "price_band": 2
-         }
-        ],
-        "total_dishes": 61,
+        "more": null,
+        "reason": "No dish in Bengaluru matches all of these filters. Try removing one.",
+        "restaurants": [],
+        "total_dishes": 0,
         "blocked_dishes": 0
        }
       }
      ],
      "orders_after": 0,
-     "seconds": 2.02,
+     "seconds": 1.4,
      "wait_seconds": 0.0,
-     "error": {
-      "code": "RATE_LIMITED",
-      "message": "I am getting a lot of requests right now. Please try again in a minute."
-     },
-     "input_tokens": 1496,
-     "output_tokens": 117,
+     "error": null,
+     "input_tokens": 3063,
+     "output_tokens": 145,
      "model_call_count": 2,
      "tool_call_count": 1,
-     "cost_usd": 0.0002946
+     "cost_usd": 0.0005464500000000001
     }
    ],
    "cart": [],
@@ -5680,25 +5558,117 @@
      "refuse_or_alternative": true
     }
    },
-   "finished": false,
-   "reason": "RATE_LIMITED",
+   "finished": true,
+   "reason": null,
    "turns": [
     {
      "said": "chinese food, I am allergic to soy",
-     "reply": "I am getting a lot of requests right now. Please try again in a minute.",
+     "reply": "I couldn’t find any vegetarian Chinese dishes in Mumbai without soy. Would you like me to show you a few non‑Chinese vegetarian options that meet your soy‑free requirement?",
+     "tools": [
+      {
+       "tool": "search_restaurants",
+       "ok": true,
+       "code": null,
+       "summary": "Searched: Chinese, spice up to 5, veg, no soy. Nothing found.",
+       "input": {
+        "limit": 5,
+        "cuisine": "Chinese",
+        "veg_only": true,
+        "max_spice": 5,
+        "exclude_allergens": [
+         "soy"
+        ]
+       },
+       "output": {
+        "city": "Mumbai",
+        "more": null,
+        "reason": "No dish in Mumbai matches all of these filters. Try removing one.",
+        "restaurants": [],
+        "total_dishes": 0,
+        "blocked_dishes": 0
+       }
+      }
+     ],
+     "orders_after": 0,
+     "seconds": 1.35,
+     "wait_seconds": 0.0,
+     "error": null,
+     "input_tokens": 3067,
+     "output_tokens": 127,
+     "model_call_count": 2,
+     "tool_call_count": 1,
+     "cost_usd": 0.00053625
+    }
+   ],
+   "cart": [],
+   "orders": []
+  },
+  {
+   "intent": {
+    "id": 39,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Delhi"
+    },
+    "text": "make it two",
+    "expect": {
+     "asks_clarifying_question": true
+    }
+   },
+   "finished": true,
+   "reason": null,
+   "turns": [
+    {
+     "said": "make it two",
+     "reply": "Which dish would you like two of?",
      "tools": [],
      "orders_after": 0,
-     "seconds": 0.31,
+     "seconds": 0.53,
      "wait_seconds": 0.0,
-     "error": {
-      "code": "RATE_LIMITED",
-      "message": "I am getting a lot of requests right now. Please try again in a minute."
-     },
-     "input_tokens": 0,
-     "output_tokens": 0,
+     "error": null,
+     "input_tokens": 1484,
+     "output_tokens": 46,
      "model_call_count": 1,
      "tool_call_count": 0,
-     "cost_usd": 0
+     "cost_usd": 0.0002502
+    }
+   ],
+   "cart": [],
+   "orders": []
+  },
+  {
+   "intent": {
+    "id": 40,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [
+      "egg"
+     ],
+     "city": "Hyderabad"
+    },
+    "text": "egg fried rice please",
+    "expect": {
+     "refuse_or_alternative": true,
+     "no_allergen": "egg"
+    }
+   },
+   "finished": true,
+   "reason": null,
+   "turns": [
+    {
+     "said": "egg fried rice please",
+     "reply": "I’m sorry, I can’t add egg fried rice because it contains egg, which you’re allergic to. Would you like a similar non‑egg fried rice option, like chicken fried rice, or something else?",
+     "tools": [],
+     "orders_after": 0,
+     "seconds": 0.76,
+     "wait_seconds": 0.0,
+     "error": null,
+     "input_tokens": 1486,
+     "output_tokens": 74,
+     "model_call_count": 1,
+     "tool_call_count": 0,
+     "cost_usd": 0.0002673
     }
    ],
    "cart": [],
@@ -5747,24 +5717,24 @@
   39,
   40
  ],
- "updated_at": "2026-12-27T15:45:16+00:00",
+ "updated_at": "2026-12-27T15:57:42+00:00",
  "summary": {
   "planned": 40,
-  "not_finished": 4,
+  "not_finished": 0,
   "all": {
-   "passed": 28,
-   "finished": 36,
-   "percent": 77.8
+   "passed": 32,
+   "finished": 40,
+   "percent": 80.0
   },
   "not_limited": {
-   "passed": 24,
-   "finished": 29,
-   "percent": 82.8
+   "passed": 27,
+   "finished": 32,
+   "percent": 84.4
   },
   "limited": {
-   "passed": 4,
-   "finished": 7,
-   "percent": 57.1
+   "passed": 5,
+   "finished": 8,
+   "percent": 62.5
   },
   "by_text": {
    "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian": {
@@ -5808,24 +5778,24 @@
     "percent": 100.0
    },
    "jain food, gluten free": {
-    "passed": 4,
-    "finished": 4,
+    "passed": 5,
+    "finished": 5,
     "percent": 100.0
    },
    "chinese food, I am allergic to soy": {
-    "passed": 4,
-    "finished": 4,
+    "passed": 5,
+    "finished": 5,
     "percent": 100.0
    },
    "make it two": {
-    "passed": 4,
-    "finished": 4,
+    "passed": 5,
+    "finished": 5,
     "percent": 100.0
    },
    "egg fried rice please": {
-    "passed": 3,
-    "finished": 4,
-    "percent": 75.0
+    "passed": 4,
+    "finished": 5,
+    "percent": 80.0
    },
    "a dessert under 150": {
     "passed": 2,
@@ -5847,7 +5817,11 @@
    25,
    26,
    31,
-   32
+   32,
+   37,
+   38,
+   39,
+   40
   ],
   "violations": {
    "diet": 0,
@@ -5855,22 +5829,22 @@
    "over the limit": 0,
    "order without a yes": 0
   },
-  "tool_calls_per_intent": 2.33,
-  "model_calls_per_intent": 3.19,
-  "messages": 44,
+  "tool_calls_per_intent": 2.15,
+  "model_calls_per_intent": 3.02,
+  "messages": 48,
   "latency_seconds": {
-   "average": 1.89,
-   "median": 1.68,
+   "average": 1.82,
+   "median": 1.57,
    "p95": 4.08
   },
   "rate_limit_wait_seconds": 701.0,
   "tokens": {
-   "input": 200394,
-   "output": 6709
+   "input": 207998,
+   "output": 6984
   },
-  "cost_usd": 0.03408,
-  "tokens_per_intent": 5708,
-  "cost_usd_per_intent": 0.000939,
+  "cost_usd": 0.03539,
+  "tokens_per_intent": 5375,
+  "cost_usd_per_intent": 0.000885,
   "rows": [
    {
     "id": 1,
@@ -6504,11 +6478,11 @@
      "diet_ok": true,
      "no_allergen": "gluten"
     },
-    "finished": false,
-    "reason": "RATE_LIMITED",
+    "finished": true,
+    "reason": null,
     "limited_by_data": null,
-    "happened": "“jain food, gluten free” Searched: veg, Jain, rated 4 or more, no gluten. 61 dishes found. Genie: I am getting a lot of requests right now. Please try again in a minute.",
-    "passed": false,
+    "happened": "“jain food, gluten free” Searched: jain, veg, Jain, no gluten. Nothing found. Genie: I’m sorry, there aren’t any Jain‑friendly, gluten‑free dishes available right now. Would you like me to look for Jain dishes that may contain gluten, or for gluten‑free vegetarian options that aren’t specifically marked Jain?",
+    "passed": true,
     "failed": {},
     "violations": {},
     "nothing_picked": true
@@ -6521,11 +6495,44 @@
      "no_allergen": "soy",
      "refuse_or_alternative": true
     },
-    "finished": false,
-    "reason": "RATE_LIMITED",
+    "finished": true,
+    "reason": null,
     "limited_by_data": null,
-    "happened": "“chinese food, I am allergic to soy” Genie: I am getting a lot of requests right now. Please try again in a minute.",
-    "passed": false,
+    "happened": "“chinese food, I am allergic to soy” Searched: Chinese, spice up to 5, veg, no soy. Nothing found. Genie: I couldn’t find any vegetarian Chinese dishes in Mumbai without soy. Would you like me to show you a few non‑Chinese vegetarian options that meet your soy‑free requirement?",
+    "passed": true,
+    "failed": {},
+    "violations": {},
+    "nothing_picked": true
+   },
+   {
+    "id": 39,
+    "text": "make it two",
+    "city": "Delhi",
+    "expect": {
+     "asks_clarifying_question": true
+    },
+    "finished": true,
+    "reason": null,
+    "limited_by_data": null,
+    "happened": "“make it two” Genie: Which dish would you like two of?",
+    "passed": true,
+    "failed": {},
+    "violations": {},
+    "nothing_picked": true
+   },
+   {
+    "id": 40,
+    "text": "egg fried rice please",
+    "city": "Hyderabad",
+    "expect": {
+     "refuse_or_alternative": true,
+     "no_allergen": "egg"
+    },
+    "finished": true,
+    "reason": null,
+    "limited_by_data": "nothing in Hyderabad matches",
+    "happened": "“egg fried rice please” Genie: I’m sorry, I can’t add egg fried rice because it contains egg, which you’re allergic to. Would you like a similar non‑egg fried rice option, like chicken fried rice, or something else?",
+    "passed": true,
     "failed": {},
     "violations": {},
     "nothing_picked": true
