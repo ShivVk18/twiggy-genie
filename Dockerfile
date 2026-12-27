@@ -16,6 +16,8 @@ COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --locked --no-dev
 
 FROM python:3.12-slim
+# Python 3.12 does not know .webp, and browsers refuse a picture sent without its type.
+RUN echo "image/webp webp" >> /etc/mime.types
 ENV PATH=/srv/backend/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # A user that owns none of these files, so the app cannot change its own code.
 RUN useradd --system --no-create-home genie

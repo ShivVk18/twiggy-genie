@@ -1,3 +1,4 @@
+import mascot from '@/assets/mascot.webp'
 import { useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
 import type { Mood } from '@/mascot/face'
@@ -31,7 +32,7 @@ export function Genie({ mood, className }: { mood: Mood; className?: string }) {
     let raf = 0
     let timer = 0
     const img = new Image()
-    img.src = '/mascot.png'
+    img.src = mascot
     img.decode().then(() => {
       if (stopped) return
       const w = el.clientWidth
@@ -91,7 +92,7 @@ export function Genie({ mood, className }: { mood: Mood; className?: string }) {
   return (
     <div aria-hidden="true" data-genie={mood} className={cn('relative aspect-square shrink-0 overflow-clip rounded-2xl bg-disc', className)}>
       {plain ? (
-        <img src="/mascot.png" alt="" className="absolute max-w-none" style={{ width: `${(ART / VIEW.span) * 100}%`, left: `${(0.5 - VIEW.x / VIEW.span) * 100}%`, top: `${(0.5 - VIEW.y / VIEW.span) * 100}%` }} />
+        <img src={mascot} alt="" className="absolute max-w-none" style={{ width: `${(ART / VIEW.span) * 100}%`, left: `${(0.5 - VIEW.x / VIEW.span) * 100}%`, top: `${(0.5 - VIEW.y / VIEW.span) * 100}%` }} />
       ) : (
         <canvas ref={canvas} className="absolute inset-0 size-full" />
       )}

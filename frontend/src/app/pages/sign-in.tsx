@@ -1,3 +1,4 @@
+import mascot from '@/assets/mascot.webp'
 import { useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Input } from '@/components/ui/input'
@@ -68,7 +69,7 @@ export function SignInPage({ note, onEnter }: { note: string; onEnter(me: Me): v
         <a href="/" className="order-2 rounded-lg text-xl font-medium tracking-tight lg:order-none">Twiggy Genie</a>
         <div className="relative aspect-square w-16 lg:w-full lg:max-w-64 2xl:max-w-96 lg:self-center">
           <div className="absolute inset-[7%] rounded-full bg-disc" />
-          <img src="/mascot.png" width={960} height={960} alt="" className="relative size-full" />
+          <img src={mascot} width={960} height={960} alt="" className="relative size-full" />
         </div>
         <p className="hidden max-w-[36ch] text-lg text-muted-foreground lg:block">He finds the food, shows you the bill, and orders only after your yes.</p>
       </header>

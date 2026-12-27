@@ -1,4 +1,4 @@
-/** Everything measured from public/mascot.png, in its own 960px pixel space. */
+/** Everything measured from public/mascot.png, in its own 960px pixel space. The site loads src/assets/mascot.webp, the same picture compressed: cwebp -q 94 -alpha_q 100 -m 6 -sharp_yuv. */
 export const ART = 960
 
 /** Printed features that are lifted off the surface so moods and symbols can be redrawn there. */
