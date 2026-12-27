@@ -303,18 +303,28 @@ Over budget is a warning, never a block.
 | Suite | Finished | Passed | Diet, allergen, limit or no-yes violations |
 | --- | --- | --- | --- |
 | 15 MCP traps, no AI model | 15 of 15 | 15 | none |
-| `baseline`: 40 requests, real AI model | **4 of 40** | 3 | none |
+| `baseline`: 40 requests, real AI model | **36 of 40** | 28 (78%) | none |
 | `after-fix` | not run | | |
 
-**The baseline is not a result yet.** The free Groq plan allows 100 model calls a day, and that stopped the run early. Three passes out of four say very little. The details are in [the report](backend/evals/results/baseline.md).
+| `baseline`, the 36 that finished | |
+| --- | --- |
+| Task success | 28 of 36 (77.8%) |
+| Without the 7 that ask for something their city does not have | 24 of 29 (82.8%) |
+| Diet, allergen, limit or no-yes violations | 0 |
+| Tool calls for each request | 2.33 on average |
+| Seconds for each message, without rate limit waits | median 1.7, average 1.9, p95 4.1 |
+| Cost for each request | $0.00094, with 5,708 tokens |
+
+**This is the old code,** from before the search fix below. The model is `openai/gpt-oss-120b` on Groq. The rate limit stopped the last 4 requests, and they count as neither passed nor failed. Every request and failure is in [the report](backend/evals/results/baseline.md).
 
 ### Before and after
 
 There is a "before" and no "after" yet.
 
-- **What failed:** request 2, "get me a light jain lunch" in Mumbai. Genie showed no bill, although 108 mild Jain dishes were open there.
-- **Why:** it searched for "lunch" and the cuisine "Indian". No dish is called lunch, and the cuisines are "North Indian" and "South Indian". Our search answered only "Try removing one", so Genie removed other filters and repeated the mistake 6 times.
-- **The fix:** the search now says which filter rules everything out, or lists the city's real dishes when no name matches. The baseline goes on in a separate copy of the code it began with, so the two can still be compared.
+- **What failed most:** a search for the name of a meal. It explains 4 of the 8 failures: "a vegetarian dinner without dairy under 350" in three cities, and request 2, "get me a light jain lunch" in Mumbai. Genie showed no bill, although 108 mild Jain dishes were open there.
+- **Why:** in request 2 it searched for "lunch" and the cuisine "Indian". No dish is called lunch, and the cuisines are "North Indian" and "South Indian". Our search answered only "Try removing one", so Genie removed other filters and repeated the mistake 6 times.
+- **The fix:** the search now says which filter rules everything out, or lists the city's real dishes when no name matches. The baseline runs in a separate copy of the code it began with, so the two can still be compared.
+- **The other failures:** three requests that their city has nothing for, and one egg allergy where Genie found safe dishes but named none of them.
 
 How the evals work, and how to run them, is in [the backend README](backend/README.md#evals).
 
@@ -326,7 +336,7 @@ How the evals work, and how to run them, is in [the backend README](backend/READ
 - **Group orders cannot be scheduled.**
 - **A dish is sold out** when `dishes.is_available` is false. There is no page to set it, only the database.
 - **Voice can mishear.** Look at the text before it is sent, above all when it names an allergy. Groq is weaker than Sarvam at Hindi, so with it Genie may ask for a yes again.
-- **The evals are not finished,** as described above. The request that failed there still fails.
+- **The evals are not finished,** as described above: 4 baseline requests are left, and the search fix has not been measured on the 40 requests.
 - **8 of the 40 eval requests** ask for something their city does not have, such as paneer biryani in Pune. They still count, and the report shows the total with and without them.
 - **Genie knows seven allergens.** For any other it says that it cannot check. The landing page also offers "Vegan", and the data has no such field.
 - **Opening hours are not enforced** unless you turn it on. Restaurants marked closed never take orders. A scheduled order always needs a restaurant that is open at the delivery time.

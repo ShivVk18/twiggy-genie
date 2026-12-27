@@ -9,7 +9,7 @@ Written by `python -m evals.golden.report`. How to run it: [backend/README.md](.
 
 ## Tool level (no AI model)
 
-Model `none (scripted)`, prompt version `4b88b6121683`, commit `d2b3ebc` with uncommitted changes, code `03ed28d36184`, 2026-12-27 12:38 UTC. 93 of 93 cases have a result.
+Model `none (scripted)`, prompt version `b6c36fd4036b`, commit `6215a53`, code `b58856aa30ce`, 2026-12-27 15:13 UTC. 93 of 93 cases have a result.
 
 | Metric | Result | Pass mark | |
 | --- | --- | --- | --- |
