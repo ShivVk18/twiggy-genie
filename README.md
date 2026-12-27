@@ -14,16 +14,16 @@ The last two pictures come from our browser tests, where Genie's sentences are s
 
 ## Live links
 
-> **Not deployed yet.** Replace `YOUR-DOMAIN` in this file after [deploying](#deploy).
+> **The first deploy is not finished.** These links work once it is.
 
 | | |
 | --- | --- |
-| Website | `https://YOUR-DOMAIN/` |
-| Dashboard | `https://YOUR-DOMAIN/home` |
-| Chat | `https://YOUR-DOMAIN/chat` |
-| Connect an assistant | `https://YOUR-DOMAIN/connect` |
-| MCP server | `https://YOUR-DOMAIN/mcp` |
-| API reference | `https://YOUR-DOMAIN/docs` |
+| Website | `https://twiggy-genie-production-046e2592.up.railway.app/` |
+| Dashboard | `https://twiggy-genie-production-046e2592.up.railway.app/home` |
+| Chat | `https://twiggy-genie-production-046e2592.up.railway.app/chat` |
+| Connect an assistant | `https://twiggy-genie-production-046e2592.up.railway.app/connect` |
+| MCP server | `https://twiggy-genie-production-046e2592.up.railway.app/mcp` |
+| API reference | `https://twiggy-genie-production-046e2592.up.railway.app/docs` |
 
 ## Try it in 1 minute
 
@@ -38,7 +38,7 @@ To use your own assistant instead, get a test token and connect it to the MCP ad
 One call makes a new user with this profile. The token works for 24 hours.
 
 ```sh
-curl -X POST https://YOUR-DOMAIN/api/eval/token \
+curl -X POST https://twiggy-genie-production-046e2592.up.railway.app/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 # {"token":"twg_..."}
@@ -60,7 +60,7 @@ By hand, replace `YOUR_TOKEN` with a test token. It can order food as its user, 
 **MCP Inspector:**
 
 ```sh
-npx @modelcontextprotocol/inspector --cli https://YOUR-DOMAIN/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-production-046e2592.up.railway.app/mcp --transport http \
   --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
 ```
 
@@ -70,7 +70,7 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-DOMAIN/mcp --transport ht
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://YOUR-DOMAIN/mcp",
+      "url": "https://twiggy-genie-production-046e2592.up.railway.app/mcp",
       "headers": { "Authorization": "Bearer YOUR_TOKEN" }
     }
   }
@@ -80,7 +80,7 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-DOMAIN/mcp --transport ht
 **Claude Code:**
 
 ```sh
-claude mcp add --transport http twiggy-genie https://YOUR-DOMAIN/mcp \
+claude mcp add --transport http twiggy-genie https://twiggy-genie-production-046e2592.up.railway.app/mcp \
   --header "Authorization: Bearer YOUR_TOKEN"
 ```
 
@@ -88,7 +88,7 @@ claude mcp add --transport http twiggy-genie https://YOUR-DOMAIN/mcp \
 
 ```sh
 export TWIGGY_GENIE_TOKEN="YOUR_TOKEN"
-codex mcp add twiggy-genie --url https://YOUR-DOMAIN/mcp \
+codex mcp add twiggy-genie --url https://twiggy-genie-production-046e2592.up.railway.app/mcp \
   --bearer-token-env-var TWIGGY_GENIE_TOKEN
 ```
 
@@ -98,21 +98,21 @@ codex mcp add twiggy-genie --url https://YOUR-DOMAIN/mcp \
 {
   "mcpServers": {
     "twiggy-genie": {
-      "serverUrl": "https://YOUR-DOMAIN/mcp",
+      "serverUrl": "https://twiggy-genie-production-046e2592.up.railway.app/mcp",
       "headers": { "Authorization": "Bearer YOUR_TOKEN" }
     }
   }
 }
 ```
 
-**Claude on the web and desktop:** add a custom connector with `https://YOUR-DOMAIN/mcp`. Under Request headers, set `Authorization` to `Bearer YOUR_TOKEN`. Request headers are in beta, so your account may not show them. There is no OAuth sign-in.
+**Claude on the web and desktop:** add a custom connector with `https://twiggy-genie-production-046e2592.up.railway.app/mcp`. Under Request headers, set `Authorization` to `Bearer YOUR_TOKEN`. Request headers are in beta, so your account may not show them. There is no OAuth sign-in.
 
 For a token that lasts 90 days, make an account and see [the MCP token call](#a-longer-token). The tools and their inputs are in [the backend README](backend/README.md#the-mcp-tools).
 
 ### A longer token
 
 ```sh
-curl https://YOUR-DOMAIN/api/me/tokens -H 'Authorization: Bearer YOUR_LOGIN_TOKEN' \
+curl https://twiggy-genie-production-046e2592.up.railway.app/api/me/tokens -H 'Authorization: Bearer YOUR_LOGIN_TOKEN' \
   -H 'Content-Type: application/json' -d '{"name": "Cursor"}'
 ```
 
@@ -222,7 +222,7 @@ Say "dosa kal raat 8 baje", or press **Schedule** on the bill. The bill shows th
 A sleeping app cannot wake itself. Set `RELEASE_SECRET`, and let an outside timer, such as cron-job.org, call this every 5 or 10 minutes:
 
 ```sh
-curl -X POST https://YOUR-DOMAIN/internal/release-due -H "Authorization: Bearer YOUR_RELEASE_SECRET"
+curl -X POST https://twiggy-genie-production-046e2592.up.railway.app/internal/release-due -H "Authorization: Bearer YOUR_RELEASE_SECRET"
 # {"placed":1,"failed":0,"next_release_at":null}
 ```
 
@@ -257,7 +257,7 @@ One Docker image on [Railway](https://railway.com), with the database on [Neon](
 7. **Check it** from `backend/`. Every line should say PASS:
 
    ```sh
-   uv run python -m scripts.smoke --url https://YOUR-DOMAIN
+   uv run python -m scripts.smoke --url https://twiggy-genie-production-046e2592.up.railway.app
    ```
 
 The rest is in the repository: [railway.json](railway.json) sets the health check and the time to stop, and [start.sh](backend/start.sh) runs the migrations and fills empty tables.
