@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     # localhost, with 421.
     public_host: str = "localhost"
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8000")
+    # Only when the website is hosted apart from this server, such as on Vercel. Both then work.
+    website_url: AnyHttpUrl | None = None
     # The login cookie is sent only over HTTPS. Turn this off for http://localhost, never elsewhere.
     cookie_secure: bool = True
 
@@ -96,6 +98,11 @@ class Settings(BaseSettings):
         if len(value.get_secret_value()) < 16:
             raise ValueError("must have at least 16 characters")
         return value
+
+    @field_validator("website_url", mode="before")
+    @classmethod
+    def _empty_is_none(cls, value: object) -> object:
+        return value or None
 
     @field_validator("public_host")
     @classmethod

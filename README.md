@@ -151,7 +151,8 @@ cd backend && uv run python -m scripts.smoke --url http://localhost:8000
 | `DATABASE_URL` | required | The Postgres database |
 | `GROQ_API_KEY` | none | The AI model's key. Without one, the chat answers 503 and everything else works |
 | `PUBLIC_HOST` | `localhost` | The host name visitors use, without `https://`. If it is wrong, `/mcp` answers 421 |
-| `PUBLIC_URL` | `http://localhost:8000` | The full address. The website's requests are refused with 403 from any other |
+| `PUBLIC_URL` | `http://localhost:8000` | The full address. The website's requests are refused with 403 from any other, except `WEBSITE_URL` |
+| `WEBSITE_URL` | none | Only when the website is on another host, such as Vercel: its full address |
 | `PORT` | `8000` | Where the container listens. The host sets it |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Whose word to take for the visitor's IP address. `*` behind Railway, and only where nobody can reach the app except through the proxy |
 | `COOKIE_SECURE` | `true` | Sends the login cookie over HTTPS only. The app refuses `false` anywhere but on localhost |
@@ -259,6 +260,16 @@ One Docker image on [Railway](https://railway.com), with the database on [Neon](
    ```
 
 The rest is in the repository: [railway.json](railway.json) sets the health check and the time to stop, and [start.sh](backend/start.sh) runs the migrations and fills empty tables.
+
+### The website on Vercel
+
+Railway already serves the website, so this is optional. [vercel.json](frontend/vercel.json) sends `/api` on to Railway, so the login cookie works. If the Railway address changes, change it there, in two places.
+
+1. **Vercel:** press **Add New**, then **Project**, and choose this repository. Set **Root Directory** to `frontend`, then deploy. It needs no variables.
+2. **Railway:** add `WEBSITE_URL=https://YOUR-PROJECT.vercel.app` and deploy. Without it, nobody can sign in on Vercel. Preview addresses cannot sign in either.
+3. **Railway:** add `GUESTS_PER_HOUR=500`. Visitors through Vercel can look like one address, and the limit is 20 for each.
+
+MCP does not go through Vercel. Assistants connect to Railway.
 
 To go back to an older version, open **Deployments** and choose **Rollback** on it. That does not undo a migration.
 

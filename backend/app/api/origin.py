@@ -10,10 +10,11 @@ from app.config import get_settings
 
 def _is_ours(origin: str) -> bool:
     settings = get_settings()
-    ours = urlsplit(str(settings.public_url))
     given = urlsplit(origin)
-    if (given.scheme, given.netloc) == (ours.scheme, ours.netloc):
-        return True
+    for url in (settings.public_url, settings.website_url):
+        ours = urlsplit(str(url or ""))
+        if ours.netloc and (given.scheme, given.netloc) == (ours.scheme, ours.netloc):
+            return True
     # On a developer's computer the port varies, such as 5173 for the Vite server.
     return settings.is_local and given.hostname in {"localhost", "127.0.0.1"}
 

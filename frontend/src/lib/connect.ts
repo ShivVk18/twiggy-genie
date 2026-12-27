@@ -73,4 +73,5 @@ export const CLIENTS: Client[] = [
   },
 ]
 
-export const mcpUrl = () => `${location.origin}/mcp`
+/** Set only when the website is hosted apart from the backend, as in vercel.json. */
+export const mcpUrl = () => `${import.meta.env.VITE_BACKEND_URL ?? location.origin}/mcp`
