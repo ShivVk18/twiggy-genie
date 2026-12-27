@@ -20,6 +20,12 @@ const TRACK_SCREENS = 2.4
 const NAV = 78
 const CROUCH = 0.17
 const AIR = 0.95
+/** Slower than the browser, so each page and each leap is seen. One flick passes about one page. */
+const WHEEL_SPEED = 0.55
+/** The most that one wheel event may move the page, in pixels. A trackpad flick sends many large ones. */
+const WHEEL_MOST = 70
+/** Seconds for a jump from the menu. */
+const JUMP = 2
 
 interface Section {
   id: string
@@ -104,7 +110,13 @@ export class Engine {
 
     history.scrollRestoration = 'manual'
     if (matchMedia('(pointer: fine)').matches && !reduced) {
-      this.lenis = new Lenis({ lerp: 0.11, smoothWheel: true, syncTouch: false })
+      this.lenis = new Lenis({
+        lerp: 0.08, smoothWheel: true, syncTouch: false, wheelMultiplier: WHEEL_SPEED,
+        virtualScroll: (data) => {
+          if (data.event.type === 'wheel') data.deltaY = clamp(data.deltaY, -WHEEL_MOST, WHEEL_MOST)
+          return true
+        },
+      })
     }
     this.measure()
     this.ro = new ResizeObserver(() => this.measure())
@@ -210,8 +222,8 @@ export class Engine {
     }
     clearTimeout(this.navTimer)
     if (this.lenis) {
-      this.lenis.scrollTo(y, { duration: 1.3, easing: inOut, onComplete: done })
-      this.navTimer = window.setTimeout(done, 2000)
+      this.lenis.scrollTo(y, { duration: JUMP, easing: inOut, onComplete: done })
+      this.navTimer = window.setTimeout(done, JUMP * 1000 + 700)
     } else {
       window.scrollTo({ top: y, behavior: this.reduced ? 'instant' : 'smooth' })
       this.navTimer = window.setTimeout(done, 1600)
