@@ -14,8 +14,6 @@ The last two pictures come from our browser tests, where Genie's sentences are s
 
 ## Live links
 
-> **The first deploy is not finished.** These links work once it is.
-
 | | |
 | --- | --- |
 | Website | `https://twiggy-genie-production-046e2592.up.railway.app/` |
