@@ -5,6 +5,7 @@ import { Ask } from '@/components/sections/ask'
 import { Closing } from '@/components/sections/closing'
 import { Confirm } from '@/components/sections/confirm'
 import { Connect } from '@/components/sections/connect'
+import { Features } from '@/components/sections/features'
 import { Opening } from '@/components/sections/opening'
 import { Safety } from '@/components/sections/safety'
 import { Track } from '@/components/sections/track'
@@ -24,6 +25,7 @@ export default function App() {
           <Safety />
           <Confirm />
           <Track />
+          <Features />
           <Connect />
           <Closing />
           <MascotLayer />
