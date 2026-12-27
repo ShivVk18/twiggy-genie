@@ -48,6 +48,10 @@
   --secondary: var(--disc-light);
 }
 
+/* No scrollbars anywhere. Everything still scrolls by wheel, touch and keyboard. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+
 @theme inline {
   --color-ivory: var(--ivory);
   --color-sand: var(--sand);
